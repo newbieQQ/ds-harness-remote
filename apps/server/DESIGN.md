@@ -41,7 +41,7 @@
 
 - **壳层**：`app-shell` 为 `min-height: 100vh/100dvh` 的纵向 flex；顶栏 60px 单行（左侧 `/brand-whale.webp` + 标题/副标题，右侧 GitHub 链接 + `ThemeToggle`）；主体 `flex: 1`；页脚固定右下角。
 - **入口页（`/` 与未登录的 `/app/login`）**：桌面端 `1280×720`、`1440×900` 一屏无滚动。左侧主标题「一次连接，随时可用。」+ 简介 + 三条要点（1px 分隔线、无嵌套卡片）；右侧 `Card` 固定 `468×440px`，`TabList`+`Tab` 组成 2 个 Tab：
-  1. `登录`（默认）：简短提示 + 账号/密码 `TextInput`（`isRequired`、`aria-required="true"`、长度校验、错误 `Banner`、唯一蓝色主按钮 `isLoading`），不重复渲染大字「登录」标题；成功后清空密码并跳 `/app/remote`。
+  1. `登录`（默认）：简短提示 + 账号/密码 `TextInput`（`isRequired`、`aria-required="true"`、长度校验、错误 `Banner`）、密码框下方默认勾选的 Astryx `CheckboxInput`「记住当前设备（30 天）」（取消勾选则保持 8 小时内存会话）、唯一蓝色主按钮 `isLoading`；不重复渲染大字「登录」标题；成功后清空密码并跳 `/app/remote`。勾选时登录请求附带 `rememberDevice: true`，服务端签发 30 天会话 Cookie 并仅在 `state.json` 保存会话 token 的 SHA-256 摘要，重启/热更新后保持登录；勾选框与主按钮均位于固定 `468×440px` 卡片内，字号 14px，切换 Tab 无尺寸变化、无内部滚动。
   2. `两步直连`：`第一步 · 安装插件`（保留 `dsh plugin --profile web add ds-harness-remote@0.6.3` 命令、复制按钮与成功/失败反馈）；`第二步 · 登录接入`（提示在桌面版启用 Remote、填入当前 `window.location.origin` 并登录，完成后切换到「登录」Tab；无重复“打开登录页面”按钮）。
   - 两个 Tab 的 `tabpanel` 由 React 条件渲染；面板内容用 `margin-block: auto` 在有剩余空间时垂直居中且不产生内部滚动；切换 Tab 外框尺寸完全不变。
   - `<=900px`：单栏堆叠，卡片宽 100%、`min-height: 480px`；入口页允许纵向滚动，页脚转为文档流底部右对齐避免遮挡按钮。
@@ -52,7 +52,7 @@
 
 ## 组件与可访问性
 
-- Astryx：`Card`、`TabList`/`Tab`、`Heading`、`Text`、`TextInput`、`Button`、`IconButton`、`Banner`、`Table`（`proportional`/`pixel`）、`StatusDot`、`AlertDialog`、`EmptyState`、`Spinner`、`Skeleton`、`Code`、`Toast`/`ToastViewport`、`Theme`、`InternationalizationProvider`。
+- Astryx：`Card`、`TabList`/`Tab`、`Heading`、`Text`、`TextInput`、`CheckboxInput`、`Button`、`IconButton`、`Banner`、`Table`（`proportional`/`pixel`）、`StatusDot`、`AlertDialog`、`EmptyState`、`Spinner`、`Skeleton`、`Code`、`Toast`/`ToastViewport`、`Theme`、`InternationalizationProvider`。
 - 图标：`lucide-react`（Monitor/Laptop/ShieldCheck/Copy/Check/Pencil/Trash2/RefreshCw/LogOut/Sun/Moon），装饰图标 `aria-hidden`；GitHub 为单个内联 SVG + 可见文本/可访问名称。
 - 可访问性与动效：`role="tablist"`/`role="tab"`/`aria-controls`/`role="tabpanel"`/`aria-labelledby`；标签与必填语义；错误 `role="alert"`（Banner 置于标题/描述）；复制反馈 `role="status" aria-live="polite"`；自定义链接蓝色 `:focus-visible` 环；过渡只列具体属性（160ms `--ease-standard`），无 `transition: all`，遵守 `prefers-reduced-motion`；基础层保留 `[hidden] { display: none !important; }`。
 
@@ -62,7 +62,7 @@
 - 若未来启用 `theme-neutral/fonts.css`（Figtree woff2），必须同步为 `server.ts` CSP 增加 `font-src 'self'` 并补充 `.woff2` MIME；当前有意不导入。
 - Astryx 预构建 CSS 依赖 `light-dark()`、`@layer`、`@property`、`color-mix()`、`@scope` 与原生 dialog/popover，目标为现代 evergreen 浏览器。
 - 安装命令中的固定版本 `ds-harness-remote@0.6.3` 为既有内容，未随根包 `0.6.12` 改动。
-- `api.ts` 的接口路径、请求封装与错误码中文映射保持不变；`server.ts` 的静态路由白名单、CSP、MIME 与鉴权逻辑未改动。新增 `web/public/` 根文件时必须同步 `server.ts` 白名单与 MIME。
+- `api.ts` 的接口路径、请求封装与错误码中文映射保持不变；`server.ts` 的静态路由白名单、CSP、MIME 与鉴权逻辑除登录会话持久化（可选 `rememberDevice`）外未改动。新增 `web/public/` 根文件时必须同步 `server.ts` 白名单与 MIME。
 
 ## 远程隧道分区（`/app/remote`）
 

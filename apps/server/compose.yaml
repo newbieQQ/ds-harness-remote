@@ -1,9 +1,12 @@
 services:
   server:
-    image: ghcr.io/liguobao/ds-harness-remote/server:latest
+    image: ${DSH_SERVER_IMAGE:-ghcr.io/newbieqq/ds-harness-remote-server:latest}
     build:
       context: ../..
       dockerfile: apps/server/Dockerfile
+    labels:
+      # Only this container is managed by the optional Watchtower service below.
+      - "com.centurylinklabs.watchtower.enable=true"
     ports:
       - "${DSH_SERVER_HOST:-127.0.0.1}:${DSH_SERVER_PORT:-8080}:8080"
       # Optional OpenCode tunnel listener (enable only with DSH_SERVER_OPENCODE_PORT):
@@ -26,17 +29,41 @@ services:
       DSH_SERVER_TURN_USERNAME: ${DSH_SERVER_TURN_USERNAME:-}
       DSH_SERVER_TURN_PASSWORD: ${DSH_SERVER_TURN_PASSWORD:-}
       DSH_SERVER_TURN_TTL_SECONDS: ${DSH_SERVER_TURN_TTL_SECONDS:-300}
-      # Optional OpenCode reverse tunnel (disabled by default; uncomment to enable).
-      # DSH_SERVER_TUNNEL_SECRET: ${DSH_SERVER_TUNNEL_SECRET:-}
-      # DSH_SERVER_OPENCODE_HOST: ${DSH_SERVER_OPENCODE_HOST:-}
-      # DSH_SERVER_OPENCODE_PORT: ${DSH_SERVER_OPENCODE_PORT:-}
-      # DSH_SERVER_OPENCODE_BIND_HOST: ${DSH_SERVER_OPENCODE_BIND_HOST:-}
-      # DSH_SERVER_OPENCODE_PUBLIC_URL: ${DSH_SERVER_OPENCODE_PUBLIC_URL:-}
-      # DSH_SERVER_OPENCODE_PROXY_KEY: ${DSH_SERVER_OPENCODE_PROXY_KEY:-}
+      DSH_SERVER_ATTENTION_WEBHOOK_URL: ${DSH_SERVER_ATTENTION_WEBHOOK_URL:-}
+      # Optional OpenCode reverse tunnel (empty values keep it disabled).
+      DSH_SERVER_TUNNEL_SECRET: ${DSH_SERVER_TUNNEL_SECRET:-}
+      DSH_SERVER_OPENCODE_HOST: ${DSH_SERVER_OPENCODE_HOST:-}
+      DSH_SERVER_OPENCODE_PORT: ${DSH_SERVER_OPENCODE_PORT:-}
+      DSH_SERVER_OPENCODE_BIND_HOST: ${DSH_SERVER_OPENCODE_BIND_HOST:-}
+      DSH_SERVER_OPENCODE_PUBLIC_URL: ${DSH_SERVER_OPENCODE_PUBLIC_URL:-}
+      DSH_SERVER_OPENCODE_PROXY_KEY: ${DSH_SERVER_OPENCODE_PROXY_KEY:-}
     volumes:
       - server-data:/data
     restart: unless-stopped
     init: true
+
+  # Optional auto-updater: `docker compose --profile auto-update up -d`.
+  # It only updates containers labeled com.centurylinklabs.watchtower.enable=true
+  # (the server above) and removes superseded images to protect disk space.
+  watchtower:
+    image: nickfedor/watchtower:latest
+    profiles: ["auto-update"]
+    restart: unless-stopped
+    volumes:
+      # Watchtower needs the Docker socket to pull images and restart the container.
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_ROLLING_RESTART: "true"
+      # Poll every DSH_AUTO_UPDATE_INTERVAL_SECONDS seconds (default 300 = 5 minutes).
+      # For a fixed daily window instead, remove WATCHTOWER_POLL_INTERVAL and set:
+      #   WATCHTOWER_SCHEDULE: "0 0 4 * * *"
+      WATCHTOWER_POLL_INTERVAL: ${DSH_AUTO_UPDATE_INTERVAL_SECONDS:-300}
+      # nickfedor/watchtower tracks current Docker Engine API versions. If you
+      # switch to containrrr/watchtower:latest on Docker 29+, pin the minimum
+      # supported API version (for example DOCKER_API_VERSION: "1.44").
+      # DOCKER_API_VERSION: "1.44"
 
 volumes:
   server-data:

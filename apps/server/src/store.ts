@@ -39,10 +39,19 @@ const tokenSchema = z.object({
   recovery: z.object({ nonce: z.string().regex(/^[A-Za-z0-9_-]{43}$/), accessExpires: z.number().int().positive() }).optional(),
 })
 const savedDeviceSchema = z.object({ descriptor: accountDeviceDescriptorSchema, revoked: z.boolean(), lastSeenAt: z.number() })
-const stateSchema = z.object({ version: z.literal(1), account: z.string(), salt: z.string(), verifier: z.string(), devices: z.record(z.string(), savedDeviceSchema), tokens: z.record(z.string(), tokenSchema) })
+const webSessionSchema = z.object({ expires: z.number().int() })
+const stateSchema = z.object({
+  version: z.literal(1), account: z.string(), salt: z.string(), verifier: z.string(),
+  devices: z.record(z.string(), savedDeviceSchema), tokens: z.record(z.string(), tokenSchema),
+  // Optional so legacy state.json files without persisted browser sessions keep loading.
+  webSessions: z.record(z.string(), webSessionSchema).optional(),
+})
 export type SavedDevice = z.infer<typeof savedDeviceSchema>
+type SavedWebSession = z.infer<typeof webSessionSchema>
 type SavedToken = z.infer<typeof tokenSchema>
-type SaveSnapshot = { devices?: Record<string, SavedDevice>; tokens?: Record<string, SavedToken> }
+type StoreState = Omit<z.infer<typeof stateSchema>, 'webSessions'> & { webSessions: Record<string, SavedWebSession> }
+type SaveSnapshot = { devices?: Record<string, SavedDevice>; tokens?: Record<string, SavedToken>; webSessions?: Record<string, SavedWebSession> }
+const MAX_WEB_SESSIONS = 256
 type SaveOptions = { fromTouchTimer?: boolean }
 type IssuedTokens = { accessToken: string; refreshToken: string; accessTokenExpiresAt: number; refreshTokenExpiresAt: number }
 
@@ -56,7 +65,7 @@ function successor(token: string, nonce: string, deviceId: string) {
 
 /** Single-process store. Only token digests and public identities reach disk. */
 export class Store {
-  private state: z.infer<typeof stateSchema>
+  private state: StoreState
   private writeQueue: Promise<void> = Promise.resolve()
   private touchTimer: ReturnType<typeof setTimeout> | undefined
   private touchDirty = false
@@ -69,9 +78,14 @@ export class Store {
     const previous = existsSync(file) ? stateSchema.parse(JSON.parse(readFileSync(file, 'utf8'))) : undefined
     const salt = previous?.salt ?? secret()
     const verifier = scryptSync(password, salt, 32).toString('hex')
-    this.state = previous ?? { version: 1, account, salt, verifier, devices: {}, tokens: {} }
+    this.state = previous
+      ? { ...previous, webSessions: previous.webSessions ?? {} }
+      : { version: 1, account, salt, verifier, devices: {}, tokens: {}, webSessions: {} }
     if (this.state.account !== account) this.state.devices = {}
-    if (this.state.account !== account || !equal(this.state.verifier, verifier)) this.state.tokens = {}
+    if (this.state.account !== account || !equal(this.state.verifier, verifier)) {
+      this.state.tokens = {}
+      this.state.webSessions = {}
+    }
     Object.assign(this.state, { account, verifier })
     this.saveSync()
   }
@@ -114,12 +128,14 @@ export class Store {
     try {
       const devices = snapshot?.devices ?? this.state.devices
       const tokens = snapshot?.tokens ?? this.state.tokens
+      const webSessions = snapshot?.webSessions ?? this.state.webSessions
       const header = JSON.stringify({
         version: this.state.version,
         account: this.state.account,
         salt: this.state.salt,
         verifier: this.state.verifier,
         devices,
+        webSessions,
       })
       const tokenKeys = Object.keys(tokens)
       const parts: string[] = [header.slice(0, -1), ',"tokens":{']
@@ -159,6 +175,48 @@ export class Store {
     return d
   }
   list(): SavedDevice[] { return Object.values(this.state.devices).filter(d => !d.revoked) }
+  activeWebSessionCount(now = Date.now()): number {
+    let count = 0
+    for (const key in this.state.webSessions) {
+      if (!Object.hasOwn(this.state.webSessions, key)) continue
+      if (this.state.webSessions[key]!.expires > now) count++
+    }
+    return count
+  }
+  hasValidWebSession(tokenHash: string, now = Date.now()): boolean {
+    if (!Object.hasOwn(this.state.webSessions, tokenHash)) return false
+    return this.state.webSessions[tokenHash]!.expires > now
+  }
+  async createWebSession(tokenHash: string, expires: number): Promise<void> {
+    await this.enqueue(async () => {
+      const now = Date.now()
+      const candidate: Record<string, SavedWebSession> = {}
+      for (const key in this.state.webSessions) {
+        if (!Object.hasOwn(this.state.webSessions, key)) continue
+        const value = this.state.webSessions[key]!
+        if (value.expires <= now) continue
+        candidate[key] = value
+      }
+      if (!Object.hasOwn(candidate, tokenHash) && Object.keys(candidate).length >= MAX_WEB_SESSIONS) {
+        throw new ApiError('RATE_LIMITED', 429)
+      }
+      candidate[tokenHash] = { expires }
+      await this.save({ webSessions: candidate })
+      this.state.webSessions = candidate
+    })
+  }
+  async deleteWebSession(tokenHash: string): Promise<void> {
+    // In-memory-only sessions are never in the persisted map; skip the write
+    // queue so logout stays immediate even while a durable save is pending.
+    if (!Object.hasOwn(this.state.webSessions, tokenHash)) return
+    await this.enqueue(async () => {
+      if (!Object.hasOwn(this.state.webSessions, tokenHash)) return
+      const candidate: Record<string, SavedWebSession> = { ...this.state.webSessions }
+      delete candidate[tokenHash]
+      await this.save({ webSessions: candidate })
+      this.state.webSessions = candidate
+    })
+  }
   async register(descriptor: AccountDeviceDescriptor, options?: { allowExisting?: boolean; authorize?: () => void }): Promise<IssuedTokens> {
     return this.enqueue(async () => {
       options?.authorize?.()

@@ -10,6 +10,8 @@
 
 首页地址是 `/`，点击“开始使用”进入登录页；登录成功后进入 `/app/remote` 设备列表。Host 和客户端都填写同一个 Server 地址，并使用相同的账号密码登录。设备凭据由 Server 保存，Web 登录会话使用 HttpOnly Cookie。
 
+登录页提供「记住当前设备（30 天）」勾选框（默认勾选）：勾选时 Server 签发 30 天有效的会话 Cookie，并只在 `state.json` 的 `webSessions` 中保存会话 token 的 SHA-256 摘要（不落盘明文），因此服务重启或 Docker 镜像热更新后浏览器仍保持登录；取消勾选时保持原来的 8 小时内存会话，重启后需重新登录（公共电脑建议取消勾选）。点击退出登录会同时删除内存与持久化的会话；修改 `DSH_SERVER_ACCOUNT` 或 `DSH_SERVER_PASSWORD` 后所有已记住的浏览器会话自动失效。旧版 `state.json` 缺少 `webSessions` 字段时可直接无损加载。
+
 设备列表可改动设备名称，也可撤销不再使用的设备（`DELETE /api/v1/account/devices/:id`，需 Web 登录会话）。撤销后该设备立即从列表消失、原有 access/refresh 凭据全部失效，设备记录保留为已撤销状态（同一 `deviceId` 不能再用原密钥或新密钥重新登记）；设备侧收到 `DEVICE_REVOKED` 后会清除本地凭据，重新登录即轮换新身份重新登记。
 
 ## 刷新响应丢失恢复
@@ -20,34 +22,87 @@
 
 ## Docker 部署
 
-使用官方最新版镜像（`latest`）：
+本仓库（`newbieQQ/ds-harness-remote`）的发布镜像地址：
 
 ```text
-ghcr.io/liguobao/ds-harness-remote/server:latest
+ghcr.io/newbieqq/ds-harness-remote-server:latest
 ```
 
 ```bash
 cd apps/server
 cp .env.example .env
-# 编辑 .env，设置账号、密码和访问地址
+# 编辑 .env，设置账号、密码和访问地址；需要时可设置 DSH_SERVER_IMAGE 覆盖默认镜像
 docker compose pull server
 docker compose up -d --no-build server
 ```
 
-打开 <http://localhost:8080>。设备凭据保存在 `server-data` 卷；停止使用 `docker compose down`。
+打开 <http://localhost:8080>。设备凭据与 `webSessions` 摘要保存在 `server-data` 卷的 `/data/state.json`；停止使用 `docker compose down`（不要加 `-v`，否则会删除数据卷）。
 
-更新到最新发布的镜像，在同一目录执行（保留 `.env` 和现有数据卷）：
+`main` 分支的 `apps/server/**`、`packages/protocol/**` 或 `pnpm-lock.yaml` 变更会自动触发 GitHub Actions `.github/workflows/server-docker.yml` 构建 `linux/amd64` + `linux/arm64` 多架构镜像并推送到 `ghcr.io/<仓库 owner 小写>/ds-harness-remote-server:latest`（同时打 `sha-<短提交>` 标签）；也可在 GitHub Actions 页面手动 `workflow_dispatch` 触发。首次使用 GHCR 镜像时，如仓库 owner 未公开该 Package，请在 GitHub Package 设置中将容器可见性改为 Public，或执行 `docker login ghcr.io`。
+
+### 半自动一键手动更新（推荐可控时机）
+
+在 `apps/server` 目录执行，保留 `.env` 和现有数据卷：
 
 ```bash
 docker compose pull server
 docker compose up -d --no-build server
 ```
 
-`latest` 指向最近一次 Tag 工作流发布的镜像，不跟随 main 分支。若要从当前源码自行构建，执行 `docker compose up -d --build server`。
+### 定时全自动热更新（Watchtower）
+
+`compose.yaml` 内置可选 `watchtower` 服务（`profiles: ["auto-update"]`）。启用后由 Watchtower 定时检查 GHCR 上的 `latest` 镜像，新镜像发布后自动拉取并仅重建带 `com.centurylinklabs.watchtower.enable=true` 标签的 `server` 容器（不会碰同一 Docker 主机上的其他容器），同时自动清理旧镜像（`--cleanup`）：
+
+```bash
+# 在 apps/server 目录（与 .env 同目录）
+docker compose --profile auto-update up -d
+```
+
+默认每 300 秒检查一次，可在 `.env` 设置 `DSH_AUTO_UPDATE_INTERVAL_SECONDS`（秒）调整；若希望每天凌晨固定时间更新，可编辑 `compose.yaml` 中 `watchtower.environment`，移除 `WATCHTOWER_POLL_INTERVAL` 并改用 `WATCHTOWER_SCHEDULE: "0 0 4 * * *"`（6 段 cron，含秒）。Watchtower 只拉取已发布镜像，不读取本地源码；如需从当前源码自行构建，执行 `docker compose up -d --build server`，此时不要依赖 Watchtower 覆盖本地构建镜像。
+
+> 关于 Docker API 兼容：Compose 默认使用社区维护的 `nickfedor/watchtower:latest`，适配较新的 Docker Engine API。若改用 `containrrr/watchtower:latest` 且宿主机为 Docker 29+，请取消 `compose.yaml` 中 `DOCKER_API_VERSION: "1.44"` 注释（或改用兼容镜像），避免客户端 API 版本过旧无法连接 Docker 守护进程。
 
 若镜像启动时无法解析 `@ds-harness-remote/protocol`（旧镜像为 `@dsh-remote/protocol`），更新源码后执行 `docker compose build --no-cache server && docker compose up -d server`。镜像显式包含 protocol 编译产物，并在构建阶段校验 Server 的模块加载；重建会保留数据卷。
 
-GitHub Tag 工作流发布包含 `linux/amd64` 和 `linux/arm64` 的多架构生产镜像，拉取时 Docker 自动选择匹配的架构。生产环境应使用 HTTPS 反向代理，不要直接把 Node 监听端口暴露到公网。
+`latest` 跟随本仓库 `main` 分支的镜像构建；Tag 工作流的发布镜像仅在上游仓库 `liguobao/ds-harness-remote` 构建。GitHub Actions 工作流发布 `linux/amd64` 和 `linux/arm64` 多架构生产镜像，拉取时 Docker 自动选择匹配的架构。生产环境应使用 HTTPS 反向代理，不要直接把 Node 监听端口暴露到公网。
+
+### 从旧版 Docker 容器无损迁移
+
+如果你正在运行升级前（fork 前）的旧容器，请保留原账号、密码和 `/data/state.json`，按以下步骤切换：
+
+```bash
+# 1) 查看旧容器名、所用镜像与数据卷/挂载
+docker ps --format '{{.Names}}\t{{.Image}}'
+docker inspect <旧容器名> --format '{{range .Mounts}}{{println .Type .Name .Source "->" .Destination}}{{end}}'
+
+# 2) 备份旧数据（确保 state.json 已落盘）
+mkdir -p ./migration-backup
+docker cp <旧容器名>:/data/state.json ./migration-backup/state.json.bak
+
+# 3) 停止旧容器（不要删除数据卷）
+docker stop <旧容器名>
+
+# 4) 在旧的 .env 基础上更新 compose 配置：保留相同的 DSH_SERVER_ACCOUNT、
+#    DSH_SERVER_PASSWORD、DSH_SERVER_PUBLIC_URL（改账号或密码会清空旧设备/会话凭据）
+
+# 5) 复用旧命名卷，避免丢失设备；在新 compose 目录写 compose.override.yaml：
+cat > compose.override.yaml <<'YAML'
+volumes:
+  server-data:
+    external: true
+    name: <第 1 步查到的旧卷名>
+YAML
+
+# 6) 拉取新镜像并启动
+docker compose pull server
+docker compose up -d --no-build server
+```
+
+说明：
+- 旧版 `state.json` 没有 `webSessions` 字段，新镜像启动时会自动补默认空表，原有 `devices`、`tokens` 与刷新恢复记录保持不变；旧账号密码不变时无需重新配对设备。
+- 若旧容器使用的是宿主目录 bind mount（第 1 步输出中 `Source -> /data`），把 `compose.override.yaml` 中 `volumes.server-data` 改为直接映射该宿主目录到 `/data` 即可。
+- 启动后访问 `http://<地址>:<端口>/healthz` 应返回 `{"status":"ok"}`；用原账号密码在网页登录并确认 `/app/remote` 设备列表完整。随后再按需启用 `docker compose --profile auto-update up -d` 自动更新。
+- 确认迁移成功后保留 `state.json.bak` 备份一段时间；不要对旧卷执行 `docker volume rm`。
 
 ### 页面白屏或静态资源返回 403
 
@@ -144,7 +199,7 @@ DSH_SERVER_TRUSTED_PROXY_IPS=172.18.0.2,2001:db8::2
 ## 功能
 
 - 支持设备注册、凭据刷新、设备发现、Control、WebRTC LAN/P2P/TURN 协调与端到端加密 Relay。
-- 单进程运行；持久化保存 `data` 目录。重启后设备凭据保留，Web 需重新登录；修改密码后设备需重新授权。
+- 单进程运行；持久化保存 `data` 目录。重启后设备凭据保留；勾选「记住当前设备（30 天）」时 Web 登录会话也跨重启保留，未勾选则为 8 小时内存会话；修改密码后设备与已记住的 Web 会话需重新授权/登录。
 
 验证：`pnpm --filter @ds-harness-remote/server test`。真实跨机与长期连接仍待回归。UI 复用来源见 [web/UPSTREAM.md](web/UPSTREAM.md)。
 

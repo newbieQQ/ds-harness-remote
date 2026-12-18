@@ -91,7 +91,10 @@ export {
 }
 export type { GatewayTimingOptions, NormalizedGatewayOptions } from './config.js'
 
-const loginSchema = z.object({ email: z.string().min(1).max(254), password: z.string().min(1).max(1024) }).strict()
+const loginSchema = z.object({ email: z.string().min(1).max(254), password: z.string().min(1).max(1024), rememberDevice: z.boolean().optional() }).strict()
+const SESSION_TTL_MS = 8 * 3600_000
+const REMEMBER_DEVICE_TTL_MS = 30 * 86400_000
+const MAX_ACCOUNT_SESSIONS = 256
 const publicDir = fileURLToPath(new URL('../dist/public/', import.meta.url))
 function readAssets(): Map<string, Buffer> {
   if (!existsSync(publicDir)) return new Map()
@@ -193,9 +196,17 @@ export function createRemoteServer(config: Config) {
     if (authorization) return authorization.startsWith('Bearer ') ? authorization.slice(7) : ''
     return /(?:^|;\s*)dsh_session=([A-Za-z0-9_-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''
   }
-  function accountAuth(req: IncomingMessage) {
+  function hasAccountSession(req: IncomingMessage): boolean {
     const key = hash(token(req))
-    if ((sessions.get(key) ?? 0) <= Date.now()) { sessions.delete(key); throw new ApiError('ACCOUNT_AUTH_REQUIRED', 401) }
+    const expires = sessions.get(key)
+    if (expires !== undefined) {
+      if (expires > Date.now()) return true
+      sessions.delete(key)
+    }
+    return store.hasValidWebSession(key)
+  }
+  function accountAuth(req: IncomingMessage) {
+    if (!hasAccountSession(req)) throw new ApiError('ACCOUNT_AUTH_REQUIRED', 401)
   }
   function deviceAuth(req: IncomingMessage) {
     if (!req.headers.authorization?.startsWith('Bearer ')) throw new ApiError('AUTH_REQUIRED', 401)
@@ -301,16 +312,23 @@ export function createRemoteServer(config: Config) {
       rate(`login:${client}`, 20)
       const credentials = loginSchema.parse(await body(req))
       if (!equal(credentials.email.trim(), store.account) || !equal(credentials.password, config.password)) throw new ApiError('AUTH_INVALID', 401)
-      for (const [key, expires] of sessions) if (expires <= Date.now()) sessions.delete(key)
-      if (sessions.size >= 256) throw new ApiError('RATE_LIMITED', 429)
-      const value = secret(), expiresAt = Date.now() + 8 * 3600_000
-      sessions.set(hash(value), expiresAt)
-      res.setHeader('Set-Cookie', cookie(value, 8 * 3600))
+      const rememberDevice = credentials.rememberDevice === true
+      const now = Date.now()
+      for (const [key, expires] of sessions) if (expires <= now) sessions.delete(key)
+      if (sessions.size + store.activeWebSessionCount(now) >= MAX_ACCOUNT_SESSIONS) throw new ApiError('RATE_LIMITED', 429)
+      const value = secret(), ttl = rememberDevice ? REMEMBER_DEVICE_TTL_MS : SESSION_TTL_MS
+      const expiresAt = now + ttl, key = hash(value)
+      if (rememberDevice) await store.createWebSession(key, expiresAt)
+      else sessions.set(key, expiresAt)
+      res.setHeader('Set-Cookie', cookie(value, Math.floor(ttl / 1000)))
       json(res, 200, { ...profile(), token: value, expiresAt }); return
     }
     if (method === 'GET' && path === '/api/v1/auth/me') { accountAuth(req); json(res, 200, profile()); return }
     if (method === 'POST' && path === '/api/v1/auth/logout') {
-      sessions.delete(hash(token(req))); res.setHeader('Set-Cookie', cookie('', 0)); json(res, 200, { status: 'ok' }); return
+      const key = hash(token(req))
+      sessions.delete(key)
+      await store.deleteWebSession(key)
+      res.setHeader('Set-Cookie', cookie('', 0)); json(res, 200, { status: 'ok' }); return
     }
     if (method === 'GET' && path === '/api/v1/account/devices') {
       accountAuth(req); json(res, 200, { items: store.list().map(descriptor), serverUrl: url.origin, transport: 'webrtc' }); return
@@ -323,7 +341,7 @@ export function createRemoteServer(config: Config) {
     if (method === 'PATCH' && accountDeviceMatch) {
       const targetId = accountDeviceMatch[1]!
       const authorizePatch = () => {
-        if ((sessions.get(hash(token(req))) ?? 0) <= Date.now()) {
+        if (!hasAccountSession(req)) {
           const source = deviceAuth(req)
           if (source.descriptor.role !== 'client') throw new ApiError('MEMBERSHIP_REQUIRED', 403)
         }

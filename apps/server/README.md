@@ -10,6 +10,8 @@ This remains a small self-hosted Server that we intend to maintain. The product 
 
 The `/` landing page links to `/app/login`; a successful sign-in continues to `/app/remote`. Point both Host and Client at the same Server URL and use the same account and password. Device credentials are persisted by the Server, while Web sessions use an HttpOnly cookie.
 
+The sign-in form includes a “remember this device (30 days)” checkbox, checked by default. When checked, the Server issues a 30-day session cookie and persists only the SHA-256 digest of the session token in `state.json` (`webSessions`), so sessions survive restarts and Docker image updates. Uncheck it on shared computers to keep the original 8-hour in-memory session that expires on restart. Logging out deletes both in-memory and persisted sessions; changing `DSH_SERVER_ACCOUNT` or `DSH_SERVER_PASSWORD` invalidates all remembered sessions. Legacy `state.json` files without `webSessions` load seamlessly.
+
 The device list lets you rename a device and revoke ones you no longer use (`DELETE /api/v1/account/devices/:id`, requires a Web session). A revoked device disappears from the list immediately and all of its access/refresh credentials stop working; the record is kept as a revoked tombstone, so the same `deviceId` cannot register again with either the original or a new key. The device itself clears its local credentials on `DEVICE_REVOKED` and registers a rotated identity the next time you sign in.
 
 ## Refresh response recovery
@@ -20,10 +22,10 @@ Existing device state remains compatible. Tokens already consumed before this Se
 
 ## Docker deployment
 
-Deploy the latest official image (`latest`):
+This repository (`newbieQQ/ds-harness-remote`) publishes the image at:
 
 ```text
-ghcr.io/liguobao/ds-harness-remote/server:latest
+ghcr.io/newbieqq/ds-harness-remote-server:latest
 ```
 
 ```bash
@@ -34,20 +36,55 @@ docker compose pull server
 docker compose up -d --no-build server
 ```
 
-Open <http://localhost:8080>. Device credentials persist in the `server-data` volume. Stop the service with `docker compose down`.
+Open <http://localhost:8080>. Device credentials and session digests persist in the `server-data` volume (`/data/state.json`). Stop the service with `docker compose down` (do not add `-v`).
 
-To update to the latest published image, run these commands in the same directory, keeping your `.env` and existing data volume:
+Pushes to `main` touching `apps/server/**`, `packages/protocol/**`, or `pnpm-lock.yaml` trigger `.github/workflows/server-docker.yml`, which builds and pushes a multi-arch (`linux/amd64`, `linux/arm64`) image tagged `latest` and `sha-<short>` to `ghcr.io/<lowercase owner>/ds-harness-remote-server`. The workflow can also be started manually with `workflow_dispatch`. If the GHCR package is private, make it public in GitHub package settings or run `docker login ghcr.io`.
+
+To update manually to the latest published image (keeping `.env` and the data volume):
 
 ```bash
 docker compose pull server
 docker compose up -d --no-build server
 ```
 
-`latest` tracks the most recent image published by the Tag workflow, rather than the main branch. To build from the current source instead, run `docker compose up -d --build server`.
+### Optional automatic updates with Watchtower
+
+`compose.yaml` includes an optional `watchtower` service behind the `auto-update` profile. It polls the registry, recreates only the labeled `server` container (`com.centurylinklabs.watchtower.enable=true`), and removes old images:
+
+```bash
+docker compose --profile auto-update up -d
+```
+
+The default poll interval is 300 seconds (`DSH_AUTO_UPDATE_INTERVAL_SECONDS`). To update at a fixed daily time instead, replace `WATCHTOWER_POLL_INTERVAL` with `WATCHTOWER_SCHEDULE: "0 0 4 * * *"` in `compose.yaml`. Watchtower pulls published images only; to build from local source use `docker compose up -d --build server`.
+
+The compose file defaults to the actively maintained `nickfedor/watchtower:latest` for current Docker Engine API compatibility. If you switch to `containrrr/watchtower:latest` on Docker 29+, uncomment `DOCKER_API_VERSION: "1.44"`.
+
+### Migrating from a pre-fork container
+
+Keep the original account, password, and `/data/state.json`:
+
+```bash
+docker ps --format '{{.Names}}\t{{.Image}}'
+docker inspect <old-container> --format '{{range .Mounts}}{{println .Type .Name .Source "->" .Destination}}{{end}}'
+mkdir -p ./migration-backup
+docker cp <old-container>:/data/state.json ./migration-backup/state.json.bak
+docker stop <old-container>
+```
+
+Reuse the old named volume through `compose.override.yaml`:
+
+```yaml
+volumes:
+  server-data:
+    external: true
+    name: <old volume name>
+```
+
+Then run `docker compose pull server && docker compose up -d --no-build server`. Legacy `state.json` files without `webSessions` load automatically with devices and refresh-recovery records preserved. For a bind mount, map the old host directory to `/data` instead. Verify `/healthz` and the device list before enabling the `auto-update` profile.
 
 If an image fails to resolve `@ds-harness-remote/protocol` (`@dsh-remote/protocol` in older images), update the source and rebuild with `docker compose build --no-cache server && docker compose up -d server`. The image explicitly includes the compiled protocol package and checks the Server import graph during the build. Rebuilding preserves the data volume.
 
-The GitHub Tag workflow publishes a multi-platform production image for `linux/amd64` and `linux/arm64`. Docker automatically selects the matching architecture when pulling the image. Put an HTTPS reverse proxy in front of it instead of exposing the Node listener directly to the public internet.
+The GitHub Actions workflow publishes a multi-platform production image for `linux/amd64` and `linux/arm64`. Docker automatically selects the matching architecture when pulling the image. Put an HTTPS reverse proxy in front of it instead of exposing the Node listener directly to the public internet.
 
 ### Blank page or static assets returning 403
 
@@ -144,7 +181,7 @@ Apply the change with `docker compose up -d --force-recreate server`; `docker co
 ## Features
 
 - Device registration, credential refresh, device discovery, Control, WebRTC LAN/P2P/TURN coordination, and end-to-end encrypted Relay.
-- Single-process operation with persistent data. Device credentials survive restarts; Web users sign in again. Changing the password requires devices to reauthorize.
+- Single-process operation with persistent data. Device credentials survive restarts; Web sessions survive restarts when “remember this device (30 days)” is checked, otherwise they use the 8-hour in-memory session. Changing the password requires devices to reauthorize and clears remembered Web sessions.
 
 Tests: `pnpm --filter @ds-harness-remote/server test`. Cross-machine and long-running validation remain pending. UI sources: [web/UPSTREAM.md](web/UPSTREAM.md).
 

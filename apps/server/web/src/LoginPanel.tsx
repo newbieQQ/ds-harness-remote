@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Button } from '@astryxdesign/core/Button'
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { api, type Account } from './api'
 
@@ -14,6 +15,7 @@ export function LoginPanel({
   const [loading, setLoading] = useState(false)
   const [email, setEmail] = useState('')
   const [passwordValue, setPasswordValue] = useState('')
+  const [rememberDevice, setRememberDevice] = useState(true)
   const [emailError, setEmailError] = useState('')
   const [passwordError, setPasswordError] = useState('')
   const [error, setError] = useState(initialError ?? '')
@@ -37,6 +39,7 @@ export function LoginPanel({
       const result = await api<Account>('/auth/login', {
         email: trimmedEmail,
         password: passwordValue,
+        rememberDevice,
       })
       setPasswordValue('')
       setPasswordError('')
@@ -93,6 +96,15 @@ export function LoginPanel({
           width="100%"
           isDisabled={loading}
           status={passwordError ? { type: 'error', message: passwordError } : undefined}
+        />
+        <CheckboxInput
+          className="login-remember"
+          label="记住当前设备（30 天）"
+          value={rememberDevice}
+          onChange={setRememberDevice}
+          size="md"
+          width="100%"
+          isDisabled={loading}
         />
         <div className="login-submit">
           <Button
