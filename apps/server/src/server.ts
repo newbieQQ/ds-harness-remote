@@ -13,6 +13,7 @@ import { fileP2pHistory, type P2pHistory } from './p2p-history.js'
 import { AttentionWebhookDispatcher, type AttentionWebhookOptions } from './attention-webhook.js'
 import { buildIceServers, parseIceConfig, type IceConfig } from './ice.js'
 import { Logger, type LogLevel } from './logger.js'
+import { disabledTunnelStatus, ReverseTunnelGateway, type TunnelConfig } from './tunnel.js'
 import {
   FORCE_TERMINATE_GRACE_MS_RANGE,
   HEARTBEAT_DISCONNECT_MS_MAX,
@@ -45,6 +46,7 @@ export interface Config {
   p2p?: { enabled: boolean; history?: P2pHistory }
   attentionWebhookUrl?: string
   attentionWebhookOptions?: Omit<AttentionWebhookOptions, 'logger'>
+  tunnel?: TunnelConfig
 }
 
 /**
@@ -201,7 +203,12 @@ export function createRemoteServer(config: Config) {
   }
   function cookie(value: string, age: number): string { return `dsh_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${url.protocol === 'https:' ? '; Secure' : ''}` }
   const profile = () => ({ account: store.account, profile: { displayName: store.account }, isAdmin: false })
+  let tunnel: ReverseTunnelGateway | undefined
   const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, (req, res) => {
+    if (tunnel?.handlesHost(req.headers.host)) {
+      tunnel.handleHttp(req, res)
+      return
+    }
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'no-referrer')
@@ -232,8 +239,18 @@ export function createRemoteServer(config: Config) {
   const p2p = config.p2p?.enabled === true
     ? new P2pSignaling(ice.stunUrls, config.p2p.history ?? fileP2pHistory(config.dataFile), req => clientAddress(req, trustedProxyIps))
     : undefined
+  if (config.tunnel) {
+    tunnel = new ReverseTunnelGateway(config.tunnel, {
+      publicUrl: url.origin,
+      defaultBindHost: '127.0.0.1',
+      logger: logger.child('tunnel'),
+      heartbeatIntervalMs: timing.heartbeatIntervalMs,
+      heartbeatDisconnectMs: timing.heartbeatDisconnectMs,
+    })
+  }
   const gateway = new Gateway(server, store, url.origin, {
     p2p,
+    tunnel,
     ...timing,
     webrtcFallbackTimeoutMs: config.webrtcFallbackTimeoutMs,
     maxFramesPerSec: normalizeMaxFramesPerSec(config.maxFramesPerSec),
@@ -296,6 +313,10 @@ export function createRemoteServer(config: Config) {
     }
     if (method === 'GET' && path === '/api/v1/account/devices') {
       accountAuth(req); json(res, 200, { items: store.list().map(descriptor), serverUrl: url.origin, transport: 'webrtc' }); return
+    }
+    if (method === 'GET' && path === '/api/v1/account/tunnels') {
+      accountAuth(req)
+      json(res, 200, { items: tunnel ? tunnel.status() : disabledTunnelStatus() }); return
     }
     const accountDeviceMatch = /^\/api\/v1\/account\/devices\/([^/]+)$/.exec(path)
     if (method === 'PATCH' && accountDeviceMatch) {
@@ -391,14 +412,15 @@ export function createRemoteServer(config: Config) {
     throw new ApiError('METHOD_NOT_FOUND', 404)
   }
   return {
-    server, store, gateway, logger,
+    server, store, gateway, logger, ...(tunnel ? { tunnel } : {}),
     close: async () => {
       attentionWebhook?.close()
       gateway.close()
+      const tunnelClosed = tunnel?.close()
       const p2pClosed = p2p?.close()
       server.closeAllConnections()
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
-      await Promise.all([store.flush(), p2pClosed])
+      await Promise.all([store.flush(), p2pClosed, tunnelClosed])
     },
   }
 }

@@ -4,6 +4,12 @@ export interface Device {
   clientVersion: string; harnessVersion?: string; online: boolean; lastSeenAt?: number;
 }
 export interface DeviceList { items: Device[]; serverUrl: string; transport: string }
+export interface Tunnel {
+  service: string; enabled: boolean; online: boolean; agentName: string | null;
+  connectedAt: number | null; publicUrl: string | null;
+  proxyHeaderRequired: boolean; proxyHeaderName: string | null;
+}
+export interface TunnelList { items: Tunnel[] }
 export class RequestError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { Server } from 'node:http'
+import type { IncomingMessage, Server } from 'node:http'
+import type { Duplex } from 'node:stream'
 import type { P2pSignaling } from './p2p.js'
 import { WebSocket, WebSocketServer } from 'ws'
 import {
@@ -23,8 +24,15 @@ import { ApiError, Store } from './store.js'
 import { Logger, type LogLevel } from './logger.js'
 import { normalizeGatewayOptions, normalizeMaxFramesPerSec, parseWebrtcFallbackTimeoutMs, type GatewayTimingOptions } from './config.js'
 
+export interface TunnelUpgradeDelegate {
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void
+  forwardUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void
+  handlesHost(hostHeader: string | undefined): boolean
+}
+
 export interface GatewayOptions extends GatewayTimingOptions {
   p2p?: P2pSignaling
+  tunnel?: TunnelUpgradeDelegate
   maxFramesPerSec?: number
   logLevel?: LogLevel
   logger?: Logger
@@ -166,8 +174,19 @@ export class Gateway {
     const portlessOrigin = publicUrl.port === '' ? undefined : `${publicUrl.protocol}//${publicUrl.hostname}`
 
     store.onInvalidate = id => this.disconnect(id, 'AUTH_INVALID')
+    const tunnel = options.tunnel
     server.on('upgrade', (req, socket, head) => {
       const path = requestPath(req.url)
+      if (tunnel) {
+        if (req.url === '/ws/v1/tunnel') {
+          tunnel.upgrade(req, socket, head)
+          return
+        }
+        if (tunnel.handlesHost(req.headers.host)) {
+          tunnel.forwardUpgrade(req, socket, head)
+          return
+        }
+      }
       // The route still requires an exact match: a query string is rejected
       // (exactly as before) but only its parsed pathname is ever logged.
       const pathRejected = req.url !== '/ws/v1/connect'

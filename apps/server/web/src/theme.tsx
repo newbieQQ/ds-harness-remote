@@ -36,9 +36,11 @@ function systemColorTheme(): ColorTheme {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+// Astryx's root Theme syncs <html data-theme> and color-scheme after mount.
+// Writing data-theme here during initialization avoids a wrong-theme flash
+// before React renders; the root Theme keeps it in sync afterwards.
 function applyColorTheme(colorTheme: ColorTheme) {
   document.documentElement.dataset.theme = colorTheme;
-  document.documentElement.style.colorScheme = colorTheme;
 }
 
 function initialColorTheme(): ColorTheme {

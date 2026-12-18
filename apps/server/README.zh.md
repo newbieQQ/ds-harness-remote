@@ -172,3 +172,47 @@ NODE_ENV=production pnpm --workspace-concurrency=1 -r build
 node scripts/verify-dsh-plugin.mjs
 pnpm --dir packages/plugin pack --pack-destination /tmp/dsh-release-assets
 ```
+
+## 可选 OpenCode 反向穿透隧道（默认关闭）
+
+用于官方 OpenCode 手机端通过自部署 Server 反向访问电脑上的 OpenCode v2 服务（HTTP REST + SSE `/api/event` + PTY/machine-link 等 WebSocket）。不配置以下环境变量时隧道完全禁用，不影响原有 `/api/v1/*`、`/ws/v1/connect`、`/ws/v1/p2p` 与管理页。服务类型以 `service` 通用字段抽象，首批支持 `opencode`，为后续 `hermes` 预留扩展位。
+
+| 环境变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `DSH_SERVER_TUNNEL_SECRET` | 空（关闭） | 电脑端连接 Server `/ws/v1/tunnel` 的共享密钥；启用隧道时必须 ≥16 字符，启动校验与日志均不回显；使用常量时间比较。 |
+| `DSH_SERVER_OPENCODE_HOST` | 空 | 公网子域名分流主机名，仅纯主机名（无协议/端口/路径）；主 HTTP 入口收到该 `Host`（去端口后大小写不敏感）时转发到 `opencode` 隧道。 |
+| `DSH_SERVER_OPENCODE_PORT` | 空 | 独立监听端口（1–65535，例如 `4097`）；启动独立 `http.Server` 转发全部 HTTP/SSE/WS 到 `opencode` 隧道，并禁用短 `requestTimeout` 以支持 SSE 长连接与大上传。 |
+| `DSH_SERVER_OPENCODE_BIND_HOST` | 复用 `DSH_SERVER_HOST` | 独立端口监听地址（默认 `127.0.0.1`）。 |
+| `DSH_SERVER_OPENCODE_PUBLIC_URL` | 自动推导 | 管理后台展示给手机端复制的地址；未设置时若配置 host 则按 `DSH_SERVER_PUBLIC_URL` 协议生成 `<scheme>://<host>`，否则按端口生成 `http://localhost:<port>`；必须是 HTTP(S) origin。 |
+| `DSH_SERVER_OPENCODE_PROXY_KEY` | 空 | 可选双保险访问密钥；配置后 HTTP 与 WS 入口都必须带匹配的 `X-DSH-Proxy-Key`（缺失 401/错误 403/WS 拒绝升级），转发给本机 OpenCode 前自动剥离。 |
+
+启动校验：配置 host 或 port 等隧道项时必须同时提供合法的 `DSH_SERVER_TUNNEL_SECRET`（≥16 字符），否则启动报错（不回显密钥）。`.env.example` 与 `compose.yaml` 中这些变量默认注释关闭；Compose 启用独立端口时需同时映射端口。
+
+### 电脑端启动示例
+
+先在电脑上运行 OpenCode 服务（默认 `opencode serve` 监听 `127.0.0.1:4096`，Basic Auth 用户名 `opencode`，密码为该服务配置；也可用后台服务实际端口），然后启动隧道客户端：
+
+```bash
+# Server 端（示例）
+export DSH_SERVER_TUNNEL_SECRET='replace-with-a-long-random-secret'
+export DSH_SERVER_OPENCODE_PORT=4097
+node apps/server/dist/main.js
+
+# 电脑端（仅允许 loopback 目标；在电脑本机执行）
+export DSH_TUNNEL_SERVER='https://remote.example.com'
+export DSH_TUNNEL_SECRET="$DSH_SERVER_TUNNEL_SECRET"
+node apps/server/dist/tunnel-cli.js \
+  --service opencode \
+  --target http://127.0.0.1:4096 \
+  --name "Work-PC"
+```
+
+也可用 `pnpm --filter @ds-harness-remote/server tunnel -- --server ... --secret ... --target http://127.0.0.1:4096 --name Work-PC`。CLI 参数与环境变量：`--server`/`DSH_TUNNEL_SERVER`（必填，支持 `http(s)://`、`ws(s)://`，自动归一化为 `/ws/v1/tunnel`）；`--secret`/`DSH_TUNNEL_SECRET`（必填）；`--service`/`DSH_TUNNEL_SERVICE`（默认 `opencode`）；`--target`/`DSH_TUNNEL_TARGET`（默认 `http://127.0.0.1:4096`）；`--name`/`DSH_TUNNEL_NAME`（默认主机名）。CLI 仅允许 `http://` 根地址且主机为 `127.0.0.1`、`localhost` 或 `[::1]`，拒绝任何非 loopback 目标（防 SSRF）。断线后按 1s → 2s → 4s → 上限 30s 指数退避自动重连；鉴权失败（4001/4004）或被新 Agent 顶替（4003）时停止并输出脱敏错误；`SIGINT`/`SIGTERM` 优雅停止。
+
+### 使用与安全说明
+
+- 手机端（OpenCode 官方 App 的「新建服务器」）填写管理后台 `/app/remote`「远程隧道」卡片展示的服务器 URL（`DSH_SERVER_OPENCODE_PUBLIC_URL` 或自动推导值），并可一键复制；若开启 `DSH_SERVER_OPENCODE_PROXY_KEY`，按页面提示在手机端「+ 添加请求头」中添加 `X-DSH-Proxy-Key`（值仅保存在服务端配置，不返回管理页/日志）。OpenCode 自身 Basic Auth 与配对流程（`/api/pair`、`/auth/connect/:code`）照常经隧道透传。
+- OpenCode v2 不支持子路径挂载：应使用独立子域名（`DSH_SERVER_OPENCODE_HOST`）或独立端口（`DSH_SERVER_OPENCODE_PORT`）；官方手机端要求 HTTPS 时，请在 Server 前置 HTTPS 反向代理，转发 `/ws/v1/tunnel` 的 WebSocket Upgrade 与 OpenCode 入口（子域名或端口），并保证 `DSH_SERVER_OPENCODE_PUBLIC_URL` 与手机端地址一致。
+- 隧道保留原始 `Host`、`Origin`、`Authorization`、`Cookie`、`Sec-WebSocket-Protocol` 与 `x-opencode-*` 头（仅剥离 hop-by-hop 与内部 `X-DSH-Proxy-Key`），支持文本/二进制 WS 帧、子协议、close code、流式大请求（上限 50 MiB）与 SSE 实时无缓冲（不破坏 `Cache-Control: no-cache, no-transform` / `X-Accel-Buffering: no`）；客户端断开向上游传播 abort。隧道离线时 HTTP/WS 返回 503 `HOST_OFFLINE`。同一 `service` 仅保留一条活跃连接，新连接会以 4003 顶替旧连接。
+- **安全边界**：显式启用后，自部署 Server 会在应用层经手 OpenCode HTTP/SSE/WebSocket 明文流量（包括 OpenCode 的 Basic Auth/配对 session token/业务数据），这是用户明确接受的独立部署扩展；未启用时默认关闭且不影响原有零明文盲转发。Server 日志不记录 `DSH_SERVER_TUNNEL_SECRET`、`DSH_SERVER_OPENCODE_PROXY_KEY`、`Authorization`、`Cookie` 或请求/响应体；`GET /api/v1/account/tunnels` 仅账号会话可访问且不返回任何密钥明文（字段：`service`、`enabled`、`online`、`agentName`、`connectedAt`、`publicUrl`、`proxyHeaderRequired`、`proxyHeaderName`）。CLI 仅转发到固定 loopback 目标，不提供任意 host/port、通用 CONNECT 或远程桌面/任意文件转发；启用后 OpenCode 的权限等价于其自身服务账号，请确保本机 OpenCode 仅监听回环地址并妥善保管服务密码。
+- 详细架构、帧协议、生命周期与测试矩阵见 `tests/tunnel.test.ts`；本轮不包含 Hermes 服务适配，后续可在相同 `service` 扩展点上增加。
