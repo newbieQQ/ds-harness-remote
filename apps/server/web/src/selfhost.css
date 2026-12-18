@@ -748,6 +748,96 @@ body {
   overflow-wrap: anywhere;
 }
 
+.tunnel-localhost-note {
+  margin-top: var(--spacing-2);
+}
+
+.tunnel-config-help {
+  min-width: 0;
+}
+
+.tunnel-config-summary {
+  padding: 2px 0;
+  color: var(--color-text-accent);
+  font-size: var(--app-text-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.5;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.tunnel-config-summary:focus-visible {
+  outline: 2px solid var(--focus-outline-color);
+  outline-offset: 2px;
+  border-radius: var(--radius-inner);
+}
+
+.tunnel-config-copy {
+  margin: var(--spacing-2) 0 0;
+  font-size: var(--app-text-sm);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.tunnel-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--spacing-3) 0 0;
+  border-top: 1px solid var(--color-border);
+  list-style: none;
+  min-width: 0;
+}
+
+.tunnel-step {
+  min-width: 0;
+}
+
+.tunnel-step + .tunnel-step {
+  margin-top: var(--spacing-3);
+  padding-top: var(--spacing-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.tunnel-step-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--app-text-title);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.tunnel-step-copy {
+  margin: var(--spacing-2) 0 0;
+  font-size: var(--app-text-body);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.tunnel-command-block {
+  margin-top: var(--spacing-2);
+  min-width: 0;
+}
+
+.tunnel-step .tunnel-url-row {
+  margin-top: var(--spacing-2);
+  justify-content: flex-start;
+}
+
+.tunnel-command {
+  width: 100%;
+  min-width: 0;
+}
+
+.install-command .tunnel-command-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .devices-list-head {
   display: flex;
   align-items: baseline;

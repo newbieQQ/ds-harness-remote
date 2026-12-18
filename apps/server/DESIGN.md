@@ -66,8 +66,11 @@
 
 ## 远程隧道分区（`/app/remote`）
 
-- 设备页在服务地址面板与设备列表之间按需渲染紧凑的 `.tunnel-panel`「远程隧道」分区：读取 `GET /api/v1/account/tunnels`（与设备列表并行加载，随页面刷新按钮同步刷新）；仅当存在 `enabled` 或 `online` 的隧道项时显示，未配置隧道时收起，不增加空状态或装饰徽章。
-- 每项展示服务名（`opencode` 显示为 `OpenCode`）、`StatusDot`（在线 `success` 绿点 / 离线 `neutral` 灰点）+ 文本状态、在线时的电脑名称（`电脑：<name>`，可换行）、以及带 `Code` 与 `IconButton` 的服务器 URL 一行复制（复制反馈仍用 `role="status" aria-live="polite"` 的「已复制 / 复制失败」，2 秒后复位）。
-- 当 `proxyHeaderRequired` 为真时，仅显示简洁提示：在手机端「+ 添加请求头」中添加 `proxyHeaderName`（`X-DSH-Proxy-Key`），值见服务端配置；**管理页不显示、也不请求任何密钥明文**。接口返回的 `publicUrl` 用于手机端 OpenCode「新建服务器」地址。
-- 样式复用 Astryx Neutral + 白蓝 token（`surface` 背景、`border` 单层边框、`background-muted` 代码底、13px `--app-text-sm` 辅助文本），不硬编码颜色或小于 13px 文本；桌面 `1280×720` 与手机 `390×844` 均无水平溢出，URL 允许 `overflow-wrap: anywhere` 换行，≤640px 收紧面板内边距。在线/离线状态切换（如电脑端 CLI 停止后刷新）保持同一布局与设备列表两行数据不变，Console 无报错。
+- 设备页在服务地址面板与设备列表之间始终渲染 `.tunnel-panel`「远程隧道（OpenCode）」分区：读取 `GET /api/v1/account/tunnels`（与设备列表并行加载，`Promise.allSettled` 独立容错，隧道接口失败不拖垮设备列表，随页面刷新按钮同步刷新）。状态行用 `StatusDot` + 文本明确区分「未配置」（neutral）、「等待电脑连接」（warning）、「电脑已连接」（success，附「电脑：<name>」可换行）与「状态获取失败」（error，提示点击刷新重试），并用 13px 次级说明这是私人自部署 Server 应用层转发、不同于 DSH 的端到端盲转发。
+- 隧道启用时展示紧凑的三步真实接入引导（`<ol>` + 1px 分隔线 + 留白，无嵌套卡片、无装饰徽章）：
+  1. 启动电脑上的 OpenCode：提示用 `opencode service status` 确认地址（前台 `opencode serve` 默认 4096；托管服务 Windows 默认 28894、macOS/Linux 默认 49374）。
+  2. 把电脑挂接到本服务：展示一键可复制的电脑端挂接命令（自动填入当前管理服务地址，密钥使用 `$env:DSH_TUNNEL_SECRET="<你的隧道密钥>"` 占位，绝不含真实密钥；`install-command` 复用 `white-space: pre-wrap` + `overflow-wrap: anywhere`，长命令自动换行不溢出），复制反馈仍用 `role="status" aria-live="polite"`。
+  3. 在 OpenCode 手机端「新建服务器」填写：展示可复制的服务器 URL（`Code` + `IconButton` + 复制反馈）；若 URL 为 `localhost`/回环地址，温和提示跨网手机需配置公网域名或局域网地址 `DSH_SERVER_OPENCODE_PUBLIC_URL`；用户名 `opencode`、密码填 OpenCode 服务密码；开启代理密钥时提示在「+ 添加请求头」填 `X-DSH-Proxy-Key`（说明与电脑端隧道密钥不同，且部分浏览器原生请求可能不支持自定义头）。
+- 隧道未启用时展示原生 `<details>` 可展开配置提示：需设置 `DSH_SERVER_TUNNEL_SECRET`（至少 16 字符）与 `DSH_SERVER_OPENCODE_HOST` 或 `DSH_SERVER_OPENCODE_PORT` 后重启服务。
+- 样式复用 Astryx Neutral + 白蓝 token（`surface` 背景、`border` 单层边框、`background-muted` 代码底、13px `--app-text-sm` 辅助文本），不硬编码颜色或小于 13px 文本；桌面 `1280×720` 与手机 `390×844` 均无水平溢出，命令/URL/长文本允许 `overflow-wrap: anywhere` 换行，≤640px 收紧面板内边距；固定页脚不遮挡按钮或内容；在线/离线状态切换保持同一布局与设备列表数据不变，Console 无报错。
 - 图标仍统一 `lucide-react`（`Copy`/`Check`），无新增依赖、无新静态资源；`api.ts` 新增 `Tunnel` / `TunnelList` 类型与同源 `/account/tunnels` 调用。

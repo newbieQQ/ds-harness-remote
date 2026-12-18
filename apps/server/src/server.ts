@@ -246,6 +246,7 @@ export function createRemoteServer(config: Config) {
       logger: logger.child('tunnel'),
       heartbeatIntervalMs: timing.heartbeatIntervalMs,
       heartbeatDisconnectMs: timing.heartbeatDisconnectMs,
+      resolveClientAddress: req => clientAddress(req, trustedProxyIps),
     })
   }
   const gateway = new Gateway(server, store, url.origin, {

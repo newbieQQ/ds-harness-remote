@@ -5,8 +5,10 @@ import { createServer, request as httpRequest, type IncomingHttpHeaders, type In
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WebSocket, WebSocketServer, type RawData } from 'ws'
+import { Logger } from '../src/logger.js'
 import { createRemoteServer, type Config } from '../src/server.js'
 import { TunnelAgent, parseLoopbackTarget, normalizeTunnelServerUrl } from '../src/tunnel-agent.js'
 import { parseTunnelConfigFromEnv, type TunnelConfig } from '../src/tunnel.js'
@@ -45,6 +47,7 @@ interface MockState {
   sseFirstSent: boolean
   sseSecondSent: boolean
   sseAborted: boolean
+  uploadAborted: boolean
   pairCode: string
   pairIssued: boolean
   pairConsumed: boolean
@@ -65,6 +68,7 @@ async function startMockOpencode(): Promise<MockOpencode> {
     sseFirstSent: false,
     sseSecondSent: false,
     sseAborted: false,
+    uploadAborted: false,
     pairCode: 'one-time-pair-code',
     pairIssued: false,
     pairConsumed: false,
@@ -85,6 +89,28 @@ async function startMockOpencode(): Promise<MockOpencode> {
     const url = req.url ?? '/'
     state.requests.push({ method: req.method ?? '', url, headers: req.headers })
     const pathname = url.split('?')[0] ?? '/'
+    if (
+      req.method === 'OPTIONS'
+      && typeof req.headers.origin === 'string'
+      && req.headers['access-control-request-method']
+    ) {
+      const requestedHeaders = typeof req.headers['access-control-request-headers'] === 'string'
+        ? req.headers['access-control-request-headers']
+        : ''
+      const headerTokens = requestedHeaders.split(',').map(token => token.trim().toLowerCase()).filter(Boolean)
+      if (req.headers.origin === 'https://allowed.example' && !headerTokens.includes('x-dsh-proxy-key')) {
+        res.writeHead(204, {
+          'Access-Control-Allow-Origin': req.headers.origin,
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers': requestedHeaders,
+        })
+        res.end()
+        return
+      }
+      res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ error: 'CORS preflight rejected' }))
+      return
+    }
     const auth = req.headers.authorization
     const authorized = auth === BASIC_OK || auth === basic(MOCK_SESSION_TOKEN)
     if (pathname.startsWith('/api/') && !authorized) {
@@ -106,6 +132,27 @@ async function startMockOpencode(): Promise<MockOpencode> {
       }))
       return
     }
+    if (req.method === 'GET' && pathname === '/api/cookies') {
+      res.setHeader('Set-Cookie', [
+        'dsh_session=management-cookie-leak; Path=/; HttpOnly',
+        'oc_session=opencode-cookie-kept; Path=/',
+        'DSH_SESSION=uppercase-leak; Path=/',
+      ])
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ ok: true }))
+      return
+    }
+    if (req.method === 'GET' && pathname === '/api/event-gzip') {
+      const compressed = gzipSync(Buffer.from('data: hello\n\n', 'utf8'))
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Content-Encoding': 'gzip',
+        'Cache-Control': 'no-cache, no-transform',
+        'X-Accel-Buffering': 'no',
+      })
+      res.end(compressed)
+      return
+    }
     if (req.method === 'GET' && pathname === '/api/error') {
       res.writeHead(418, { 'Content-Type': 'text/plain', 'X-OpenCode-Custom': 'teapot' })
       res.end('short and stout')
@@ -114,6 +161,10 @@ async function startMockOpencode(): Promise<MockOpencode> {
     if (req.method === 'POST' && pathname === '/api/upload') {
       const chunks: Buffer[] = []
       req.on('data', chunk => { chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)) })
+      req.on('aborted', () => { state.uploadAborted = true })
+      req.on('close', () => {
+        if (!req.complete) state.uploadAborted = true
+      })
       req.on('end', () => {
         const body = Buffer.concat(chunks)
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
@@ -132,6 +183,11 @@ async function startMockOpencode(): Promise<MockOpencode> {
     }
     if (req.method === 'GET' && pathname.startsWith('/auth/connect/')) {
       const code = decodeURIComponent(pathname.slice('/auth/connect/'.length))
+      if (typeof req.headers.accept === 'string' && req.headers.accept.includes('text/html')) {
+        res.writeHead(302, { Location: `/#pair=${encodeURIComponent(code)}` })
+        res.end()
+        return
+      }
       if (!state.pairIssued || code !== state.pairCode || state.pairConsumed) {
         res.writeHead(404, { 'Content-Type': 'application/json; charset=utf-8' })
         res.end(JSON.stringify({ error: 'invalid or consumed pair code' }))
@@ -357,6 +413,84 @@ function httpTo(
     req.on('error', reject)
     if (options.body !== undefined) req.end(options.body)
     else req.end()
+  })
+}
+
+function httpToChunked(
+  port: number,
+  path: string,
+  options: { headers?: Record<string, string>; chunks: Buffer[]; chunkDelayMs?: number },
+): Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const req = httpRequest({
+      hostname: '127.0.0.1',
+      port,
+      path,
+      method: 'POST',
+      headers: options.headers,
+    }, res => {
+      const chunks: Buffer[] = []
+      res.on('data', chunk => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)))
+      res.on('end', () => {
+        settled = true
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: res.headers,
+          body: Buffer.concat(chunks),
+        })
+      })
+    })
+    req.on('error', error => {
+      if (!settled) reject(error)
+    })
+    void (async () => {
+      try {
+        for (let index = 0; index < options.chunks.length; index += 1) {
+          if (index > 0 && options.chunkDelayMs) {
+            await new Promise(resolveDelay => setTimeout(resolveDelay, options.chunkDelayMs))
+          }
+          if (!req.destroyed) req.write(options.chunks[index]!)
+        }
+        if (!req.destroyed) req.end()
+      } catch (error) {
+        if (!settled) reject(error)
+      }
+    })()
+  })
+}
+
+function probeTunnelHandshake(
+  port: number,
+  hello?: string | Buffer,
+): Promise<{ status: number; closeCode?: number }> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/v1/tunnel`)
+    const timer = setTimeout(() => {
+      ws.terminate()
+      reject(new Error('tunnel probe timeout'))
+    }, 4000)
+    ws.once('open', () => {
+      if (hello === undefined) {
+        clearTimeout(timer)
+        ws.terminate()
+        resolve({ status: 101 })
+        return
+      }
+      ws.send(hello)
+      ws.once('close', code => {
+        clearTimeout(timer)
+        resolve({ status: 101, closeCode: code })
+      })
+    })
+    ws.once('unexpected-response', (_req, res) => {
+      clearTimeout(timer)
+      const status = res.statusCode ?? 0
+      res.resume()
+      ws.terminate()
+      resolve({ status })
+    })
+    ws.once('error', () => { /* unexpected-response covers rejection */ })
   })
 }
 
@@ -1051,5 +1185,284 @@ describe('reverse tunnel gateway', () => {
       headers: { Authorization: BASIC_OK },
     })).rejects.toThrow()
     await agent.stop()
+  })
+
+  it('allows CORS preflight without a proxy key and restores the allow-header for allowed origins', async () => {
+    const mock = await startMockOpencode()
+    const opencodePort = await freePort()
+    onTestFinished(() => mock.close())
+    const remote = await startRemote({
+      tunnel: { secret: TUNNEL_SECRET, opencodePort, opencodeProxyKey: PROXY_KEY },
+    })
+    const { agent, connected } = startAgent(remote.base, mock.port, { name: 'CORS-PC' })
+    onTestFinished(() => agent.stop())
+    await connected
+    const proxyBase = `http://127.0.0.1:${opencodePort}`
+
+    const preflight = await fetch(`${proxyBase}/api/info`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://allowed.example',
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': 'authorization, X-DSH-Proxy-Key, content-type',
+      },
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('https://allowed.example')
+    const allowHeaders = preflight.headers.get('access-control-allow-headers') ?? ''
+    expect(allowHeaders.toLowerCase()).toContain('x-dsh-proxy-key')
+    expect(allowHeaders.toLowerCase()).toContain('authorization')
+    expect(allowHeaders.toLowerCase()).toContain('content-type')
+    const upstreamPreflight = mock.state.requests.at(-1)!
+    expect(upstreamPreflight.method).toBe('OPTIONS')
+    const forwardedRequestHeaders = String(upstreamPreflight.headers['access-control-request-headers'] ?? '')
+    expect(forwardedRequestHeaders.toLowerCase()).toContain('authorization')
+    expect(forwardedRequestHeaders.toLowerCase()).not.toContain('x-dsh-proxy-key')
+
+    const rejectedPreflight = await fetch(`${proxyBase}/api/info`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://evil.example',
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': 'x-dsh-proxy-key',
+      },
+    })
+    expect(rejectedPreflight.status).toBe(403)
+    expect(mock.state.requests.at(-1)!.headers['access-control-request-headers']).toBeUndefined()
+
+    const plainOptions = await fetch(`${proxyBase}/api/info`, { method: 'OPTIONS' })
+    expect(plainOptions.status).toBe(401)
+    const optionsWithoutRequestMethod = await fetch(`${proxyBase}/api/info`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://allowed.example' },
+    })
+    expect(optionsWithoutRequestMethod.status).toBe(401)
+
+    const normalGet = await fetch(`${proxyBase}/api/info`, {
+      headers: { Authorization: BASIC_OK, 'X-DSH-Proxy-Key': PROXY_KEY },
+    })
+    expect(normalGet.status).toBe(200)
+    expect(mock.state.requests.at(-1)!.headers['x-dsh-proxy-key']).toBeUndefined()
+  })
+
+  it('isolates dsh_session cookies in both directions for HTTP and WebSocket', async () => {
+    const mock = await startMockOpencode()
+    const opencodePort = await freePort()
+    onTestFinished(() => mock.close())
+    const remote = await startRemote({ tunnel: { secret: TUNNEL_SECRET, opencodePort } })
+    const { agent, connected } = startAgent(remote.base, mock.port, { name: 'Cookie-PC' })
+    onTestFinished(() => agent.stop())
+    await connected
+    const proxyBase = `http://127.0.0.1:${opencodePort}`
+
+    const info = await fetch(`${proxyBase}/api/info`, {
+      headers: {
+        Authorization: BASIC_OK,
+        Cookie: 'dsh_session=management-secret; oc_session=keep-me; dsh_session_extra=keep-extra',
+      },
+    })
+    expect(info.status).toBe(200)
+    expect(await info.json()).toMatchObject({
+      cookie: 'oc_session=keep-me; dsh_session_extra=keep-extra',
+    })
+
+    const cookies = await httpTo(opencodePort, '/api/cookies', {
+      headers: { Authorization: BASIC_OK },
+    })
+    expect(cookies.status).toBe(200)
+    const setCookies = cookies.headers['set-cookie'] ?? []
+    const joined = Array.isArray(setCookies) ? setCookies.join('\n') : setCookies
+    expect(joined).toContain('oc_session=opencode-cookie-kept')
+    expect(joined.toLowerCase()).not.toContain('dsh_session')
+
+    const ws = await openWebSocket(opencodePort, '/api/pty/pty-cookie/connect?ticket=t1', {
+      Authorization: BASIC_OK,
+      Cookie: 'dsh_session=management-secret; oc_ws=keep-ws',
+    }, ['opencode-pty'])
+    onTestFinished(() => ws.terminate())
+    const upgrade = mock.state.wsUpgrades.at(-1)!
+    expect(upgrade.headers.cookie).toBe('oc_ws=keep-ws')
+  })
+
+  it('rejects a tunnel host that matches the management public hostname', () => {
+    expect(() => parseTunnelConfigFromEnv({
+      DSH_SERVER_TUNNEL_SECRET: TUNNEL_SECRET,
+      DSH_SERVER_OPENCODE_HOST: 'LOCALHOST',
+    }, { publicUrl: 'http://localhost:8080', defaultBindHost: '127.0.0.1' }))
+      .toThrow(/DSH_SERVER_OPENCODE_HOST/)
+    const dir = mkdtempSync(join(tmpdir(), 'tunnel-domain-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    expect(() => createRemoteServer({
+      account: ACCOUNT,
+      password: PASS,
+      dataFile: join(dir, 'state.json'),
+      publicUrl: 'http://localhost:8080',
+      tunnel: { secret: TUNNEL_SECRET, opencodeHost: 'localhost' },
+    })).toThrow(/DSH_SERVER_OPENCODE_HOST/)
+  })
+
+  it('hardens /ws/v1/tunnel with first-frame limit, pending cap, rate limit and no agent replacement', async () => {
+    const mock = await startMockOpencode()
+    const opencodePort = await freePort()
+    onTestFinished(() => mock.close())
+    const remote = await startRemote({ tunnel: { secret: TUNNEL_SECRET, opencodePort } })
+    const { agent, connected } = startAgent(remote.base, mock.port, { name: 'Stable-PC' })
+    onTestFinished(() => agent.stop())
+    await connected
+    await waitForTunnelOnline(remote.base, remote.token, 'Stable-PC')
+
+    const oversizedHello = JSON.stringify({
+      type: 'tunnel.hello',
+      service: 'opencode',
+      secret: TUNNEL_SECRET,
+      name: 'x'.repeat(5000),
+    })
+    expect(await probeTunnelHandshake(remote.port, oversizedHello)).toEqual({ status: 101, closeCode: 4001 })
+    await waitForTunnelOnline(remote.base, remote.token, 'Stable-PC')
+
+    const wrongHello = JSON.stringify({
+      type: 'tunnel.hello',
+      service: 'opencode',
+      secret: 'wrong-secret-for-test',
+      name: 'Intruder',
+    })
+    expect(await probeTunnelHandshake(remote.port, wrongHello)).toEqual({ status: 101, closeCode: 4001 })
+    await waitForTunnelOnline(remote.base, remote.token, 'Stable-PC')
+
+    const pending = await Promise.all(Array.from({ length: 16 }, () => openWebSocket(remote.port, '/ws/v1/tunnel', {})))
+    try {
+      expect(await wsUpgradeStatus(remote.port, '/ws/v1/tunnel', {})).toBe(503)
+    } finally {
+      for (const socket of pending) socket.terminate()
+    }
+    await waitForTunnelOnline(remote.base, remote.token, 'Stable-PC')
+
+    const rateLimitedRemote = await startRemote({ tunnel: { secret: TUNNEL_SECRET, opencodePort: await freePort() } })
+    for (let i = 0; i < 30; i += 1) {
+      const probe = await probeTunnelHandshake(rateLimitedRemote.port, wrongHello)
+      expect(probe).toEqual({ status: 101, closeCode: 4001 })
+      await new Promise(resolve => setTimeout(resolve, 5))
+    }
+    expect(await probeTunnelHandshake(rateLimitedRemote.port, wrongHello)).toEqual({ status: 429 })
+  })
+
+  it('returns 413 and aborts upstream for chunked uploads without Content-Length over the limit', async () => {
+    const mock = await startMockOpencode()
+    const opencodePort = await freePort()
+    onTestFinished(() => mock.close())
+    const remote = await startRemote({
+      tunnel: { secret: TUNNEL_SECRET, opencodePort, maxRequestBodyBytes: 1024 },
+    })
+    const { agent, connected } = startAgent(remote.base, mock.port, { name: 'Limit-PC' })
+    onTestFinished(() => agent.stop())
+    await connected
+
+    const response = await httpToChunked(opencodePort, '/api/upload', {
+      headers: {
+        Authorization: BASIC_OK,
+        'Content-Type': 'application/octet-stream',
+      },
+      chunks: [Buffer.alloc(700, 1), Buffer.alloc(700, 2)],
+      chunkDelayMs: 100,
+    })
+    expect(response.status).toBe(413)
+    expect(JSON.parse(response.body.toString('utf8'))).toMatchObject({ error: { code: 'FRAME_TOO_LARGE' } })
+    await expect.poll(() => mock.state.uploadAborted, { timeout: 2000, interval: 25 }).toBe(true)
+  })
+
+  it('preserves redirects, auth challenges, raw query strings, gzip SSE and Sec-Fetch headers verbatim', async () => {
+    const mock = await startMockOpencode()
+    const opencodePort = await freePort()
+    onTestFinished(() => mock.close())
+    const remote = await startRemote({ tunnel: { secret: TUNNEL_SECRET, opencodePort } })
+    const { agent, connected } = startAgent(remote.base, mock.port, { name: 'PassThrough-PC' })
+    onTestFinished(() => agent.stop())
+    await connected
+
+    const challenge = await httpTo(opencodePort, '/api/info', {})
+    expect(challenge.status).toBe(401)
+    expect(challenge.headers['www-authenticate']).toContain('Basic')
+
+    const beforeRedirect = mock.state.requests.length
+    const redirect = await httpTo(opencodePort, '/auth/connect/one-time-pair-code', {
+      headers: { Accept: 'text/html' },
+    })
+    expect(redirect.status).toBe(302)
+    expect(redirect.headers.location).toBe('/#pair=one-time-pair-code')
+    expect(mock.state.requests.length).toBe(beforeRedirect + 1)
+    expect(mock.state.pairConsumed).toBe(false)
+
+    const rawQuery = '/api/info?auth_token=encoded%2Bvalue%2Fwith%3Dchars&next=%2Ffoo'
+    const info = await httpTo(opencodePort, rawQuery, { headers: { Authorization: BASIC_OK } })
+    expect(info.status).toBe(200)
+    expect(mock.state.requests.at(-1)!.url).toBe(rawQuery)
+
+    const gzipResponse = await httpTo(opencodePort, '/api/event-gzip', {
+      headers: {
+        Authorization: BASIC_OK,
+        'Accept-Encoding': 'gzip',
+        'Sec-Fetch-Site': 'same-origin',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Dest': 'empty',
+      },
+    })
+    expect(gzipResponse.status).toBe(200)
+    expect(gzipResponse.headers['content-encoding']).toBe('gzip')
+    expect(gzipResponse.headers['content-type']).toContain('text/event-stream')
+    expect(gzipResponse.headers['cache-control']).toContain('no-transform')
+    expect(gzipResponse.headers['x-accel-buffering']).toBe('no')
+    expect(gunzipSync(gzipResponse.body).toString('utf8')).toBe('data: hello\n\n')
+    const forwarded = mock.state.requests.at(-1)!
+    expect(forwarded.headers['accept-encoding']).toBe('gzip')
+    expect(forwarded.headers['sec-fetch-site']).toBe('same-origin')
+    expect(forwarded.headers['sec-fetch-mode']).toBe('cors')
+    expect(forwarded.headers['sec-fetch-dest']).toBe('empty')
+  })
+
+  it('rejects credentialed or non-root loopback targets, sanitizes agent names and redacts ticket-like logs', () => {
+    for (const target of [
+      'http://user:example-pw@127.0.0.1:4096',
+      'http://user@127.0.0.1:4096',
+      'http://127.0.0.1:4096#fragment',
+    ]) {
+      expect(() => parseLoopbackTarget(target)).toThrow(/credentials|path|query|fragment|loopback|origin/i)
+    }
+    expect(parseLoopbackTarget('http://localhost:4096')).toMatchObject({ port: 4096, connectHost: '127.0.0.1' })
+    const agent = new TunnelAgent({
+      serverUrl: 'http://127.0.0.1:8080',
+      secret: TUNNEL_SECRET,
+      name: `bad\u0000name\nwith\tcontrols-${'x'.repeat(100)}`,
+    })
+    expect(agent.name.startsWith('badnamewithcontrols-')).toBe(true)
+    expect(agent.name).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/)
+    expect(agent.name.length).toBeLessThanOrEqual(64)
+
+    const lines: string[] = []
+    const logger = new Logger('probe', 'debug', line => { lines.push(line) })
+    logger.warn('probe_event', {
+      url: '/api/pty/1/connect?ticket=TICKET-CANARY&auth_token=AUTH-TOKEN-CANARY',
+      location: '/auth/connect/PAIR-CODE-CANARY',
+      headers: {
+        'x-opencode-browser-ticket': 'BROWSER-TICKET-CANARY',
+        'x-opencode-browser-session': 'BROWSER-SESSION-CANARY',
+        'x-opencode-browser-connection': 'BROWSER-CONNECTION-CANARY',
+      },
+      text: 'GET /auth/connect/TEXT-PAIR-CANARY?ticket=TEXT-TICKET-CANARY&auth_token=TEXT-AUTH-CANARY',
+    })
+    const joined = lines.join('\n')
+    for (const canary of [
+      'TICKET-CANARY',
+      'AUTH-TOKEN-CANARY',
+      'PAIR-CODE-CANARY',
+      'BROWSER-TICKET-CANARY',
+      'BROWSER-SESSION-CANARY',
+      'BROWSER-CONNECTION-CANARY',
+      'TEXT-PAIR-CANARY',
+      'TEXT-TICKET-CANARY',
+      'TEXT-AUTH-CANARY',
+    ]) {
+      expect(joined).not.toContain(canary)
+    }
+    expect(joined).toContain('[REDACTED]')
   })
 })

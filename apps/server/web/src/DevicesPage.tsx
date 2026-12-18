@@ -36,6 +36,8 @@ const TUNNEL_LABELS: Record<string, string> = {
 export function DevicesPage({ account, onSignedOut }: { account: string; onSignedOut: () => void }) {
   const [result, setResult] = useState<DeviceList>()
   const [tunnels, setTunnels] = useState<Tunnel[]>([])
+  const [tunnelError, setTunnelError] = useState(false)
+  const [tunnelLoaded, setTunnelLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loggingOut, setLoggingOut] = useState(false)
   const [error, setError] = useState('')
@@ -48,7 +50,7 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [copyState, setCopyState] = useState<CopyStatus>('idle')
-  const [tunnelCopy, setTunnelCopy] = useState<{ service: string; status: CopyStatus }>()
+  const [tunnelCopy, setTunnelCopy] = useState<{ service: string; target: 'url' | 'command'; status: CopyStatus }>()
   const copyTimer = useRef<number | undefined>(undefined)
   const tunnelCopyTimer = useRef<number | undefined>(undefined)
   const toast = useToast()
@@ -61,20 +63,36 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    try {
-      const [data, tunnelData] = await Promise.all([
-        api<DeviceList>('/account/devices'),
-        api<TunnelList>('/account/tunnels'),
-      ])
-      setResult(data)
-      setTunnels(tunnelData.items)
-      setUpdated(new Date().toLocaleTimeString('zh-CN'))
-    } catch (err) {
-      if (err instanceof RequestError && err.status === 401) onSignedOut()
-      else setError(err instanceof Error ? err.message : '加载失败，请重试。')
-    } finally {
-      setLoading(false)
+    const [devicesResult, tunnelResult] = await Promise.allSettled([
+      api<DeviceList>('/account/devices'),
+      api<TunnelList>('/account/tunnels'),
+    ])
+    if (devicesResult.status === 'fulfilled') {
+      setResult(devicesResult.value)
+    } else {
+      const err = devicesResult.reason
+      if (err instanceof RequestError && err.status === 401) {
+        onSignedOut()
+        setLoading(false)
+        return
+      }
+      setError(err instanceof Error ? err.message : '加载失败，请重试。')
     }
+    if (tunnelResult.status === 'fulfilled') {
+      setTunnels(tunnelResult.value.items)
+      setTunnelError(false)
+    } else {
+      const err = tunnelResult.reason
+      if (err instanceof RequestError && err.status === 401) {
+        onSignedOut()
+        setLoading(false)
+        return
+      }
+      setTunnelError(true)
+    }
+    setTunnelLoaded(true)
+    setUpdated(new Date().toLocaleTimeString('zh-CN'))
+    setLoading(false)
   }, [onSignedOut])
 
   useEffect(() => {
@@ -89,10 +107,9 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
     copyTimer.current = window.setTimeout(() => setCopyState('idle'), 2000)
   }
 
-  async function copyTunnelUrl(tunnel: Tunnel) {
-    if (!tunnel.publicUrl) return
-    const ok = await copyText(tunnel.publicUrl)
-    setTunnelCopy({ service: tunnel.service, status: ok ? 'copied' : 'error' })
+  async function copyTunnelValue(tunnel: Tunnel, target: 'url' | 'command', value: string) {
+    const ok = await copyText(value)
+    setTunnelCopy({ service: tunnel.service, target, status: ok ? 'copied' : 'error' })
     if (tunnelCopyTimer.current !== undefined) window.clearTimeout(tunnelCopyTimer.current)
     tunnelCopyTimer.current = window.setTimeout(() => setTunnelCopy(undefined), 2000)
   }
@@ -193,7 +210,17 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
 
   const devices = [...(result?.items ?? [])].sort((a, b) => Number(b.online) - Number(a.online))
   const onlineCount = devices.filter((device) => device.online).length
-  const visibleTunnels = tunnels.filter((tunnel) => tunnel.enabled || tunnel.online)
+  const tunnelItems: Tunnel[] = tunnels.length > 0 ? tunnels : [{
+    service: 'opencode',
+    enabled: false,
+    online: false,
+    agentName: null,
+    connectedAt: null,
+    publicUrl: null,
+    proxyHeaderRequired: false,
+    proxyHeaderName: null,
+  }]
+  const tunnelServerOrigin = result?.serverUrl ?? (typeof window !== 'undefined' ? window.location.origin : '')
 
   const columns: TableColumn<DeviceRow>[] = [
     {
@@ -411,72 +438,181 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
             </div>
           </section>
 
-          {visibleTunnels.length > 0 && (
-            <section className="tunnel-panel" aria-label="远程隧道">
-              <div className="tunnel-head">
-                <Text type="body" weight="semibold" className="tunnel-title">远程隧道</Text>
-                <Text type="body" color="secondary" className="tunnel-hint">在 OpenCode 官方手机端「新建服务器」中填写下方地址。</Text>
-              </div>
-              <div className="tunnel-list">
-                {visibleTunnels.map((tunnel) => {
-                  const copyStatus = tunnelCopy?.service === tunnel.service ? tunnelCopy.status : 'idle'
-                  return (
-                    <div className="tunnel-item" key={tunnel.service}>
-                      <div className="tunnel-status-line">
-                        <Text type="body" weight="semibold" className="tunnel-service">
-                          {TUNNEL_LABELS[tunnel.service] ?? tunnel.service}
-                        </Text>
-                        <StatusDot
-                          variant={tunnel.online ? 'success' : 'neutral'}
-                          label={tunnel.online ? '在线' : '离线'}
-                        />
-                        <Text type="body" color="secondary" className="tunnel-state">
-                          {tunnel.online ? '在线' : '离线'}
-                        </Text>
-                        {tunnel.online && tunnel.agentName && (
-                          <Text type="body" color="secondary" className="tunnel-agent">
-                            电脑：{tunnel.agentName}
-                          </Text>
-                        )}
-                      </div>
-                      {tunnel.publicUrl ? (
-                        <div className="tunnel-url-row">
-                          <Code className="tunnel-url">{tunnel.publicUrl}</Code>
-                          <span
-                            className="copy-feedback"
-                            data-state={copyStatus}
-                            role="status"
-                            aria-live="polite"
-                          >
-                            {copyStatus === 'copied' ? '已复制' : copyStatus === 'error' ? '复制失败' : ''}
-                          </span>
-                          <IconButton
-                            label={copyStatus === 'copied' ? '服务器地址已复制' : `复制 ${TUNNEL_LABELS[tunnel.service] ?? tunnel.service} 服务器地址`}
-                            icon={copyStatus === 'copied'
-                              ? <Check size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
-                              : <Copy size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />}
-                            variant="ghost"
-                            size="sm"
-                            tooltip={copyStatus === 'copied' ? '已复制' : '复制服务器地址'}
-                            onClick={() => void copyTunnelUrl(tunnel)}
-                          />
-                        </div>
-                      ) : (
-                        <Text type="body" color="secondary" className="tunnel-note">
-                          等待电脑端隧道客户端连接。
-                        </Text>
-                      )}
-                      {tunnel.proxyHeaderRequired && (
-                        <Text type="body" color="secondary" className="tunnel-note">
-                          代理密钥保护已开启：在手机端「+ 添加请求头」中添加 {tunnel.proxyHeaderName ?? 'X-DSH-Proxy-Key'}（值见服务端配置）。
+          <section className="tunnel-panel" aria-label="远程隧道">
+            <div className="tunnel-head">
+              <Text as="span" type="body" weight="semibold" className="tunnel-title">远程隧道（OpenCode）</Text>
+              <Text as="span" type="body" color="secondary" className="tunnel-hint">
+                由私人自部署 Server 在应用层转发到电脑上的 OpenCode，不同于 DSH 的端到端盲转发。
+              </Text>
+            </div>
+            <div className="tunnel-list">
+              {tunnelItems.map((tunnel) => {
+                const statusKind = tunnelError
+                  ? 'failed'
+                  : !tunnelLoaded
+                    ? 'loading'
+                    : tunnel.online
+                      ? 'online'
+                      : tunnel.enabled
+                        ? 'waiting'
+                        : 'disabled'
+                const statusLabel = statusKind === 'failed'
+                  ? '状态获取失败'
+                  : statusKind === 'loading'
+                    ? '正在获取状态…'
+                    : statusKind === 'online'
+                      ? '电脑已连接'
+                      : statusKind === 'waiting'
+                        ? '等待电脑连接'
+                        : '未配置'
+                const dotVariant = statusKind === 'online'
+                  ? 'success'
+                  : statusKind === 'waiting'
+                    ? 'warning'
+                    : statusKind === 'failed'
+                      ? 'error'
+                      : 'neutral'
+                const urlCopy = tunnelCopy?.service === tunnel.service && tunnelCopy.target === 'url'
+                  ? tunnelCopy.status
+                  : 'idle'
+                const commandCopy = tunnelCopy?.service === tunnel.service && tunnelCopy.target === 'command'
+                  ? tunnelCopy.status
+                  : 'idle'
+                const connectCommand = `$env:DSH_TUNNEL_SECRET="<你的隧道密钥>"; node apps/server/dist/tunnel-cli.js --server ${tunnelServerOrigin} --service opencode --target http://127.0.0.1:4096`
+                let publicUrlIsLocalhost = false
+                if (tunnel.publicUrl) {
+                  try {
+                    const hostname = new URL(tunnel.publicUrl).hostname.toLowerCase()
+                    publicUrlIsLocalhost = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'
+                  } catch {
+                    publicUrlIsLocalhost = false
+                  }
+                }
+                return (
+                  <div className="tunnel-item" key={tunnel.service}>
+                    <div className="tunnel-status-line">
+                      <Text as="span" type="body" weight="semibold" className="tunnel-service">
+                        {TUNNEL_LABELS[tunnel.service] ?? tunnel.service}
+                      </Text>
+                      <StatusDot variant={dotVariant} label={statusLabel} />
+                      <Text as="span" type="body" color="secondary" className="tunnel-state">
+                        {statusLabel}
+                      </Text>
+                      {statusKind === 'online' && tunnel.agentName && (
+                        <Text as="span" type="body" color="secondary" className="tunnel-agent">
+                          电脑：{tunnel.agentName}
                         </Text>
                       )}
                     </div>
-                  )
-                })}
-              </div>
-            </section>
-          )}
+
+                    {statusKind === 'failed' && (
+                      <Text as="p" display="block" type="body" color="secondary" className="tunnel-note">
+                        无法获取隧道状态，请点击上方「刷新」重试。
+                      </Text>
+                    )}
+
+                    {statusKind === 'disabled' && (
+                      <details className="tunnel-config-help">
+                        <summary className="tunnel-config-summary">如何启用隧道</summary>
+                        <Text as="p" display="block" type="body" color="secondary" className="tunnel-config-copy">
+                          在服务端设置 <code className="guide-inline-code">DSH_SERVER_TUNNEL_SECRET</code>（至少 16 字符）与 <code className="guide-inline-code">DSH_SERVER_OPENCODE_HOST</code> 或 <code className="guide-inline-code">DSH_SERVER_OPENCODE_PORT</code> 后重启服务，再在电脑上运行隧道客户端挂接。
+                        </Text>
+                      </details>
+                    )}
+
+                    {(statusKind === 'online' || statusKind === 'waiting') && (
+                      <ol className="tunnel-steps">
+                        <li className="tunnel-step">
+                          <Heading level={3} className="tunnel-step-title">第一步 · 启动电脑上的 OpenCode</Heading>
+                          <Text as="p" display="block" type="body" color="secondary" className="tunnel-step-copy">
+                            先确认电脑上的 OpenCode 服务地址：前台 <code className="guide-inline-code">opencode serve</code> 默认从端口 4096 开始；托管服务可在终端用 <code className="guide-inline-code">opencode service status</code> 查看地址，Windows 默认端口 28894，macOS / Linux 默认 49374。
+                          </Text>
+                        </li>
+                        <li className="tunnel-step">
+                          <Heading level={3} className="tunnel-step-title">第二步 · 把电脑挂接到本服务</Heading>
+                          <Text as="p" display="block" type="body" color="secondary" className="tunnel-step-copy">
+                            在电脑本机执行下面命令，把 <code className="guide-inline-code">&lt;你的隧道密钥&gt;</code> 替换为服务端 <code className="guide-inline-code">DSH_SERVER_TUNNEL_SECRET</code>；如果 OpenCode 端口不同，修改 <code className="guide-inline-code">--target</code>。
+                          </Text>
+                          <div className="tunnel-command-block">
+                            <div className="install-head">
+                              <Text as="span" type="body" color="secondary" className="field-caption">电脑端挂接命令</Text>
+                              <span
+                                className="copy-feedback"
+                                data-state={commandCopy}
+                                role="status"
+                                aria-live="polite"
+                              >
+                                {commandCopy === 'copied' ? '已复制' : commandCopy === 'error' ? '复制失败' : ''}
+                              </span>
+                            </div>
+                            <div className="install-command tunnel-command">
+                              <Code className="install-command-code tunnel-command-code">{connectCommand}</Code>
+                              <IconButton
+                                label={commandCopy === 'copied' ? '挂接命令已复制' : commandCopy === 'error' ? '复制失败，点击重试' : '复制挂接命令'}
+                                icon={commandCopy === 'copied'
+                                  ? <Check size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+                                  : <Copy size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />}
+                                variant="ghost"
+                                size="sm"
+                                tooltip={commandCopy === 'copied' ? '已复制' : '复制挂接命令'}
+                                onClick={() => void copyTunnelValue(tunnel, 'command', connectCommand)}
+                              />
+                            </div>
+                          </div>
+                        </li>
+                        <li className="tunnel-step">
+                          <Heading level={3} className="tunnel-step-title">第三步 · 在 OpenCode 手机端「新建服务器」填写</Heading>
+                          <Text as="p" display="block" type="body" color="secondary" className="tunnel-step-copy">
+                            服务器 URL 填下方地址，可一键复制：
+                          </Text>
+                          {tunnel.publicUrl ? (
+                            <div className="tunnel-url-row">
+                              <Code className="tunnel-url">{tunnel.publicUrl}</Code>
+                              <span
+                                className="copy-feedback"
+                                data-state={urlCopy}
+                                role="status"
+                                aria-live="polite"
+                              >
+                                {urlCopy === 'copied' ? '已复制' : urlCopy === 'error' ? '复制失败' : ''}
+                              </span>
+                              <IconButton
+                                label={urlCopy === 'copied' ? '服务器地址已复制' : urlCopy === 'error' ? '复制失败，点击重试' : '复制服务器地址'}
+                                icon={urlCopy === 'copied'
+                                  ? <Check size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+                                  : <Copy size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />}
+                                variant="ghost"
+                                size="sm"
+                                tooltip={urlCopy === 'copied' ? '已复制' : '复制服务器地址'}
+                                onClick={() => void copyTunnelValue(tunnel, 'url', tunnel.publicUrl ?? '')}
+                              />
+                            </div>
+                          ) : (
+                            <Text as="p" display="block" type="body" color="secondary" className="tunnel-note">
+                              服务端尚未生成可展示的服务器地址。
+                            </Text>
+                          )}
+                          {tunnel.publicUrl && publicUrlIsLocalhost && (
+                            <Text as="p" display="block" type="body" color="secondary" className="tunnel-note tunnel-localhost-note">
+                              当前地址是本机回环地址；跨网络手机访问需在服务端配置公网域名或局域网地址（<code className="guide-inline-code">DSH_SERVER_OPENCODE_PUBLIC_URL</code>）。
+                            </Text>
+                          )}
+                          <Text as="p" display="block" type="body" color="secondary" className="tunnel-step-copy">
+                            用户名填 <code className="guide-inline-code">opencode</code>，密码填电脑上 OpenCode 的服务密码。
+                          </Text>
+                          {tunnel.proxyHeaderRequired && (
+                            <Text as="p" display="block" type="body" color="secondary" className="tunnel-step-copy">
+                              已开启代理密钥保护：在手机端「+ 添加请求头」中填写 <code className="guide-inline-code">{tunnel.proxyHeaderName ?? 'X-DSH-Proxy-Key'}</code>（值见服务端配置）。它不同于电脑端隧道密钥，且部分浏览器原生请求可能不支持自定义请求头。
+                            </Text>
+                          )}
+                        </li>
+                      </ol>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </section>
 
           <section className="devices-list-section" aria-labelledby="devices-list-title">
             <div className="devices-list-head">

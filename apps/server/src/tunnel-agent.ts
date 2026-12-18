@@ -6,10 +6,12 @@ import {
   forwardResponseHeaders,
   forwardWebSocketRequestHeaders,
   MAX_HTTP_BODY_BYTES,
+  MAX_TUNNEL_BUFFERED_BYTES,
   MAX_TUNNEL_FRAME_BYTES,
   MAX_WS_MESSAGE_BYTES,
   normalizeWireCloseCode,
   rawDataToBuffer,
+  sanitizeAgentName,
   truncateCloseReason,
   TUNNEL_WS_PATH,
   validateForwardPath,
@@ -173,8 +175,7 @@ export class TunnelAgent {
     if (!service || service.length > 32) throw new Error('Invalid tunnel service name.')
     this.service = service
     this.target = parseLoopbackTarget(options.target ?? DEFAULT_TARGET)
-    const name = (options.name ?? hostname()).trim().slice(0, 128)
-    this.name = name || 'unknown'
+    this.name = sanitizeAgentName(options.name ?? hostname()) ?? 'unknown'
     this.retryBaseMs = Number.isInteger(options.retryBaseMs) && options.retryBaseMs! > 0 ? options.retryBaseMs! : DEFAULT_RETRY_BASE_MS
     this.retryMaxMs = Number.isInteger(options.retryMaxMs) && options.retryMaxMs! > 0
       ? Math.max(options.retryMaxMs!, this.retryBaseMs)
@@ -305,9 +306,10 @@ export class TunnelAgent {
     }, delay)
   }
 
-  private send(frame: Record<string, unknown>): boolean {
+  private send(frame: Record<string, unknown>, allowWhenBackpressured = false): boolean {
     const socket = this.ws
     if (!socket || socket.readyState !== WebSocket.OPEN) return false
+    if (!allowWhenBackpressured && socket.bufferedAmount > MAX_TUNNEL_BUFFERED_BYTES) return false
     try {
       socket.send(JSON.stringify(frame))
       return true
@@ -421,23 +423,29 @@ export class TunnelAgent {
       const status = typeof response.statusCode === 'number' && response.statusCode >= 100 && response.statusCode <= 599
         ? response.statusCode
         : 502
-      this.send({
+      const headSent = this.send({
         type: 'http.res.head',
         streamId,
         status,
         ...(response.statusMessage ? { statusMessage: response.statusMessage } : {}),
         headers: forwardResponseHeaders(response.headers as Record<string, string | string[] | undefined>),
-      })
+      }, true)
+      if (!headSent) {
+        this.destroyHttpStream(stream, true)
+        return
+      }
       response.on('data', (chunk: Buffer | string) => {
         if (stream.cleaned) return
         const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-        this.sendHttpChunks('http.res.chunk', streamId, buffer)
+        if (!this.sendHttpChunks('http.res.chunk', streamId, buffer)) {
+          this.destroyHttpStream(stream, true)
+        }
       })
       response.on('end', () => {
         if (stream.cleaned) return
         stream.cleaned = true
         this.streams.delete(streamId)
-        this.send({ type: 'http.res.end', streamId })
+        this.send({ type: 'http.res.end', streamId }, true)
       })
       response.on('aborted', () => { this.destroyHttpStream(stream, true) })
       response.on('error', () => { this.destroyHttpStream(stream, true) })
@@ -477,11 +485,12 @@ export class TunnelAgent {
     }
   }
 
-  private sendHttpChunks(type: 'http.res.chunk', streamId: string, buffer: Buffer): void {
+  private sendHttpChunks(type: 'http.res.chunk', streamId: string, buffer: Buffer): boolean {
     for (let offset = 0; offset < buffer.length; offset += MAX_HTTP_AGENT_CHUNK_BYTES) {
       const slice = buffer.subarray(offset, Math.min(offset + MAX_HTTP_AGENT_CHUNK_BYTES, buffer.length))
-      if (!this.send({ type, streamId, data: slice.toString('base64') })) return
+      if (!this.send({ type, streamId, data: slice.toString('base64') })) return false
     }
+    return true
   }
 
   private sendHttpError(streamId: string, status: number, code: string, message: string): void {
@@ -508,7 +517,7 @@ export class TunnelAgent {
     if (stream.res) {
       try { stream.res.destroy() } catch { /* already closed */ }
     }
-    if (notifyServer) this.send({ type: 'http.abort', streamId: stream.streamId })
+    if (notifyServer) this.send({ type: 'http.abort', streamId: stream.streamId }, true)
   }
 
   private abortStream(streamId: unknown): void {
@@ -584,7 +593,9 @@ export class TunnelAgent {
         this.destroyWsStream(stream, true, 1009, 'message too big')
         return
       }
-      this.send({ type: 'ws.frame', streamId, binary: isBinary, data: buffer.toString('base64') })
+      if (!this.send({ type: 'ws.frame', streamId, binary: isBinary, data: buffer.toString('base64') })) {
+        this.destroyWsStream(stream, true, 1011, 'slow consumer')
+      }
     })
     socket.on('close', (code, reason) => {
       if (stream.cleaned) return
@@ -595,7 +606,7 @@ export class TunnelAgent {
         streamId,
         code: normalizeWireCloseCode(code),
         reason: truncateCloseReason(reason.toString()),
-      })
+      }, true)
     })
     socket.on('unexpected-response', (upstreamReq, response) => {
       if (stream.cleaned) {
@@ -642,6 +653,10 @@ export class TunnelAgent {
       stream.queued.push({ binary: frame.binary === true, data: buffer })
       return
     }
+    if (stream.ws.bufferedAmount > MAX_TUNNEL_BUFFERED_BYTES) {
+      this.destroyWsStream(stream, true, 1011, 'slow consumer')
+      return
+    }
     try {
       stream.ws.send(buffer, { binary: frame.binary === true })
     } catch {
@@ -675,7 +690,7 @@ export class TunnelAgent {
     } catch {
       try { stream.ws.terminate() } catch { /* already closed */ }
     }
-    if (notifyServer) this.send({ type: 'ws.close', streamId: stream.streamId, code: normalizeWireCloseCode(code), reason: truncateCloseReason(reason) })
+    if (notifyServer) this.send({ type: 'ws.close', streamId: stream.streamId, code: normalizeWireCloseCode(code), reason: truncateCloseReason(reason) }, true)
   }
 
   private abortLocalStreams(): void {

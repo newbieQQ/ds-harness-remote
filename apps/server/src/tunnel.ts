@@ -21,8 +21,13 @@ const MAX_HTTP_URL_LENGTH = 65_536
 const MAX_WS_QUEUED_FRAMES = 64
 const HELLO_TIMEOUT_MS = 5000
 const WS_OPEN_TIMEOUT_MS = 15_000
-const MAX_PENDING_AGENT_SOCKETS = 32
+const MAX_PENDING_AGENT_SOCKETS = 16
+const MAX_AUTH_HELLO_BYTES = 4096
+const TUNNEL_UPGRADE_RATE_LIMIT = 30
+const TUNNEL_UPGRADE_RATE_WINDOW_MS = 60_000
+const MAX_UPGRADE_RATE_BUCKETS = 4096
 const AGENT_REPLACE_GRACE_MS = 500
+export const MAX_TUNNEL_BUFFERED_BYTES = 8 * 1024 * 1024
 
 export interface TunnelConfig {
   /** Shared secret for `/ws/v1/tunnel`; at least 16 characters when enabled. */
@@ -32,6 +37,8 @@ export interface TunnelConfig {
   opencodeBindHost?: string
   opencodePublicUrl?: string
   opencodeProxyKey?: string
+  /** Optional request-body cap override (tests use a small value; default 50 MiB). */
+  maxRequestBodyBytes?: number
 }
 
 export interface NormalizedTunnelConfig {
@@ -87,6 +94,14 @@ export function normalizeTunnelHost(value: string): string {
   return host
 }
 
+/** Strips control characters and caps the label shown in management UI/logs. */
+export function sanitizeAgentName(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const cleaned = value.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim()
+  if (!cleaned) return null
+  return Array.from(cleaned).slice(0, 64).join('')
+}
+
 export function hostWithoutPort(hostHeader: string | undefined): string | null {
   if (typeof hostHeader !== 'string') return null
   const raw = hostHeader.trim().toLowerCase()
@@ -109,6 +124,12 @@ export function normalizeTunnelConfig(
     throw new Error('DSH_SERVER_TUNNEL_SECRET must be at least 16 characters when the tunnel is enabled.')
   }
   const opencodeHost = config.opencodeHost?.trim() ? normalizeTunnelHost(config.opencodeHost) : undefined
+  if (opencodeHost) {
+    const publicHostname = new URL(options.publicUrl).hostname.toLowerCase()
+    if (opencodeHost === publicHostname) {
+      throw new Error('DSH_SERVER_OPENCODE_HOST must differ from the hostname of DSH_SERVER_PUBLIC_URL.')
+    }
+  }
   let opencodePort: number | undefined
   if (config.opencodePort !== undefined && config.opencodePort !== null) {
     const port = typeof config.opencodePort === 'number' ? config.opencodePort : Number(config.opencodePort)
@@ -240,21 +261,131 @@ function sanitizeHeaders(
   return result
 }
 
-/** Forwarded HTTP request headers: preserve Host/Origin/Auth/Cookie, drop hop-by-hop and internal key. */
+/** Exact cookie-name match: drop only `dsh_session`, keep every other OpenCode cookie. */
+export function stripDshSessionCookie(header: string): string {
+  const kept: string[] = []
+  for (const part of header.split(';')) {
+    const item = part.trim()
+    if (!item) continue
+    const eq = item.indexOf('=')
+    const name = (eq === -1 ? item : item.slice(0, eq)).trim().toLowerCase()
+    if (name === 'dsh_session') continue
+    kept.push(item)
+  }
+  return kept.join('; ')
+}
+
+function stripDshSessionCookies(headers: Record<string, string | string[]>): void {
+  const cookie = headers.cookie
+  if (cookie === undefined) return
+  const strip = (value: string) => stripDshSessionCookie(value)
+  if (Array.isArray(cookie)) {
+    const next = cookie.map(strip).filter(value => value !== '')
+    if (next.length === 0) delete headers.cookie
+    else headers.cookie = next.length === 1 ? next[0]! : next
+    return
+  }
+  const next = strip(cookie)
+  if (next === '') delete headers.cookie
+  else headers.cookie = next
+}
+
+function isDshSessionSetCookie(value: string): boolean {
+  const eq = value.indexOf('=')
+  const name = (eq === -1 ? value : value.slice(0, eq)).trim().toLowerCase()
+  return name === 'dsh_session'
+}
+
+function stripProxyKeyFromAccessControlRequestHeaders(headers: Record<string, string | string[]>): void {
+  const value = headers['access-control-request-headers']
+  if (value === undefined) return
+  const filter = (entry: string): string => entry
+    .split(',')
+    .map(token => token.trim())
+    .filter(token => token !== '' && token.toLowerCase() !== PROXY_KEY_HEADER)
+    .join(', ')
+  if (Array.isArray(value)) {
+    const next = value.map(filter).filter(entry => entry !== '')
+    if (next.length === 0) delete headers['access-control-request-headers']
+    else headers['access-control-request-headers'] = next
+  } else {
+    const next = filter(value)
+    if (next === '') delete headers['access-control-request-headers']
+    else headers['access-control-request-headers'] = next
+  }
+}
+
+function headerText(value: string | string[] | undefined): string {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) return value.join(', ')
+  return ''
+}
+
+function appendHeaderToken(headers: Record<string, string | string[]>, name: string, token: string): void {
+  const current = headers[name]
+  const values = current === undefined ? [] : Array.isArray(current) ? current : [current]
+  const hasToken = values.some(value => value
+    .split(',')
+    .some(item => item.trim().toLowerCase() === token.toLowerCase()))
+  if (hasToken) return
+  headers[name] = values.length === 0 ? token : `${values.join(', ')}, ${token}`
+}
+
+/** Forwarded HTTP request headers: preserve Host/Origin/Auth/Cookie, drop hop-by-hop, proxy key and management cookie. */
 export function forwardHttpRequestHeaders(input: Record<string, string | string[] | undefined>): Record<string, string | string[]> {
-  return sanitizeHeaders(input, new Set([PROXY_KEY_HEADER]), connectionTokens(input))
+  const result = sanitizeHeaders(input, new Set([PROXY_KEY_HEADER]), connectionTokens(input))
+  stripDshSessionCookies(result)
+  stripProxyKeyFromAccessControlRequestHeaders(result)
+  return result
 }
 
 /** Forwarded WebSocket upgrade headers: keep subprotocol and custom OpenCode headers. */
 export function forwardWebSocketRequestHeaders(input: Record<string, string | string[] | undefined>): Record<string, string | string[]> {
   const drop = new Set([PROXY_KEY_HEADER, ...WS_HANDSHAKE_HEADERS])
-  return sanitizeHeaders(input, drop, connectionTokens(input))
+  const result = sanitizeHeaders(input, drop, connectionTokens(input))
+  stripDshSessionCookies(result)
+  return result
 }
 
-/** Response headers keep Cache-Control/X-Accel-Buffering/no-transform and Set-Cookie arrays intact. */
+/** Response headers keep Cache-Control/X-Accel-Buffering/no-transform and OpenCode Set-Cookie, filtering management cookies. */
 export function forwardResponseHeaders(input: Record<string, string | string[] | undefined>): Record<string, string | string[]> {
   const drop = new Set([PROXY_KEY_HEADER])
-  return sanitizeHeaders(input, drop, connectionTokens(input))
+  const result = sanitizeHeaders(input, drop, connectionTokens(input))
+  const setCookie = result['set-cookie']
+  if (setCookie !== undefined) {
+    const filter = (entry: string) => !isDshSessionSetCookie(entry)
+    if (Array.isArray(setCookie)) {
+      const next = setCookie.filter(filter)
+      if (next.length === 0) delete result['set-cookie']
+      else result['set-cookie'] = next.length === 1 ? next[0]! : next
+    } else if (!filter(setCookie)) {
+      delete result['set-cookie']
+    }
+  }
+  return result
+}
+
+export function isCorsPreflightRequest(req: IncomingMessage): boolean {
+  return req.method === 'OPTIONS'
+    && typeof req.headers.origin === 'string'
+    && req.headers.origin.trim() !== ''
+    && headerText(req.headers['access-control-request-method']).trim() !== ''
+}
+
+export function accessControlRequestsProxyKey(headers: Record<string, string | string[] | undefined>): boolean {
+  return headerText(headers['access-control-request-headers'])
+    .split(',')
+    .some(token => token.trim().toLowerCase() === PROXY_KEY_HEADER)
+}
+
+export function allowProxyKeyForPreflightResponse(
+  headers: Record<string, string | string[]>,
+  declaredProxyKey: boolean,
+): Record<string, string | string[]> {
+  if (!declaredProxyKey) return headers
+  if (headers['access-control-allow-origin'] === undefined) return headers
+  appendHeaderToken(headers, 'access-control-allow-headers', PROXY_KEY_HEADER_LABEL)
+  return headers
 }
 
 export function validateForwardPath(rawUrl: unknown): string | null {
@@ -296,6 +427,8 @@ export interface ReverseTunnelGatewayOptions {
   logger: Logger
   heartbeatIntervalMs: number
   heartbeatDisconnectMs: number
+  /** Reuse the server's trusted-proxy-aware client IP resolver for tunnel upgrade limits. */
+  resolveClientAddress?: (req: IncomingMessage) => string
 }
 
 interface HttpTunnelStream {
@@ -308,6 +441,8 @@ interface HttpTunnelStream {
   ended: boolean
   cleaned: boolean
   bodyBytes: number
+  preflight: boolean
+  preflightDeclaresProxyKey: boolean
 }
 
 interface QueuedWsFrame {
@@ -489,9 +624,12 @@ export class ReverseTunnelGateway {
   private readonly publicOrigin: string
   private readonly heartbeatIntervalMs: number
   private readonly heartbeatDisconnectMs: number
+  private readonly resolveClientAddress?: (req: IncomingMessage) => string
+  private readonly maxRequestBodyBytes: number
+  private readonly upgradeRateBuckets = new Map<string, { count: number; resetAt: number }>()
   private readonly agents = new Map<TunnelService, AgentConnection>()
   private readonly pendingAgents = new Set<WebSocket>()
-  private readonly authWss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 64 * 1024 })
+  private readonly authWss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: MAX_TUNNEL_FRAME_BYTES })
   private readonly proxyWss: WebSocketServer
   private readonly proxyUpgradeMeta = new WeakMap<IncomingMessage, WsUpgradeMeta>()
   private readonly heartbeat: NodeJS.Timeout
@@ -507,6 +645,11 @@ export class ReverseTunnelGateway {
     this.publicOrigin = new URL(options.publicUrl).origin
     this.heartbeatIntervalMs = options.heartbeatIntervalMs
     this.heartbeatDisconnectMs = options.heartbeatDisconnectMs
+    this.resolveClientAddress = options.resolveClientAddress
+    const bodyLimit = config.maxRequestBodyBytes
+    this.maxRequestBodyBytes = typeof bodyLimit === 'number' && Number.isInteger(bodyLimit) && bodyLimit > 0
+      ? bodyLimit
+      : MAX_HTTP_BODY_BYTES
     this.proxyWss = new WebSocketServer({
       noServer: true,
       perMessageDeflate: false,
@@ -602,6 +745,22 @@ export class ReverseTunnelGateway {
       rejectUpgrade(socket, 404, 'METHOD_NOT_FOUND', 'Unknown tunnel endpoint')
       return
     }
+    let clientIp: string
+    try {
+      const resolved = this.resolveClientAddress
+        ? this.resolveClientAddress(req)
+        : (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '').toLowerCase()
+      clientIp = resolved || 'unknown'
+    } catch {
+      this.logger.warn('tunnel_upgrade_rejected', { reason: 'invalid_client_address' })
+      rejectUpgrade(socket, 400, 'INVALID_MESSAGE', 'Invalid client address')
+      return
+    }
+    if (!this.allowTunnelUpgrade(clientIp)) {
+      this.logger.warn('tunnel_upgrade_rejected', { reason: 'rate_limited' })
+      rejectUpgrade(socket, 429, 'RATE_LIMITED', 'Too many tunnel connection attempts')
+      return
+    }
     const requestOrigin = req.headers.origin
     if (requestOrigin && requestOrigin !== this.publicOrigin) {
       this.logger.warn('tunnel_upgrade_rejected', { reason: 'origin_mismatch', hasOrigin: true })
@@ -616,6 +775,26 @@ export class ReverseTunnelGateway {
     this.authWss.handleUpgrade(req, socket, head, ws => this.acceptAgent(ws))
   }
 
+  private allowTunnelUpgrade(clientIp: string): boolean {
+    const now = Date.now()
+    if (this.upgradeRateBuckets.size >= MAX_UPGRADE_RATE_BUCKETS) {
+      for (const [key, entry] of this.upgradeRateBuckets) {
+        if (entry.resetAt <= now) this.upgradeRateBuckets.delete(key)
+      }
+      if (this.upgradeRateBuckets.size >= MAX_UPGRADE_RATE_BUCKETS) {
+        const oldest = this.upgradeRateBuckets.keys().next().value as string | undefined
+        if (oldest !== undefined) this.upgradeRateBuckets.delete(oldest)
+      }
+    }
+    const existing = this.upgradeRateBuckets.get(clientIp)
+    if (!existing || existing.resetAt <= now) {
+      this.upgradeRateBuckets.set(clientIp, { count: 1, resetAt: now + TUNNEL_UPGRADE_RATE_WINDOW_MS })
+      return true
+    }
+    existing.count += 1
+    return existing.count <= TUNNEL_UPGRADE_RATE_LIMIT
+  }
+
   /** Called by Gateway when an upgrade request arrived through the OpenCode host route. */
   forwardUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
     this.handleUpgrade(req, socket, head)
@@ -624,11 +803,17 @@ export class ReverseTunnelGateway {
   private acceptAgent(ws: WebSocket): void {
     this.pendingAgents.add(ws)
     let authenticated = false
+    let authFailed = false
     let agent: AgentConnection | undefined
+    const failAuth = (reason: string, closeReason = 'AUTH_INVALID') => {
+      if (authenticated || authFailed) return
+      authFailed = true
+      this.logger.warn('tunnel_auth_failed', { reason })
+      try { ws.close(4001, closeReason) } catch { ws.terminate() }
+    }
     const timeout = setTimeout(() => {
       if (authenticated) return
-      this.logger.warn('tunnel_auth_failed', { reason: 'hello_timeout' })
-      try { ws.close(4001, 'HELLO_TIMEOUT') } catch { ws.terminate() }
+      failAuth('hello_timeout', 'HELLO_TIMEOUT')
     }, HELLO_TIMEOUT_MS)
     timeout.unref()
 
@@ -649,28 +834,29 @@ export class ReverseTunnelGateway {
     })
     ws.on('message', (raw, isBinary) => {
       if (!agent) {
-        if (authenticated) return
+        if (authenticated || authFailed) return
+        const rawBuffer = rawDataToBuffer(raw)
+        if (rawBuffer.length > MAX_AUTH_HELLO_BYTES) {
+          failAuth('hello_too_large')
+          return
+        }
         if (isBinary) {
-          this.logger.warn('tunnel_auth_failed', { reason: 'binary_hello' })
-          try { ws.close(4001, 'AUTH_INVALID') } catch { ws.terminate() }
+          failAuth('binary_hello')
           return
         }
         let hello: z.infer<typeof helloFrameSchema>
         try {
-          hello = helloFrameSchema.parse(JSON.parse(rawDataToBuffer(raw).toString('utf8')))
+          hello = helloFrameSchema.parse(JSON.parse(rawBuffer.toString('utf8')))
         } catch {
-          this.logger.warn('tunnel_auth_failed', { reason: 'invalid_hello' })
-          try { ws.close(4001, 'AUTH_INVALID') } catch { ws.terminate() }
+          failAuth('invalid_hello')
           return
         }
         if (!TUNNEL_SERVICES.includes(hello.service as TunnelService)) {
-          this.logger.warn('tunnel_auth_failed', { reason: 'unsupported_service' })
-          try { ws.close(4001, 'AUTH_INVALID') } catch { ws.terminate() }
+          failAuth('unsupported_service')
           return
         }
         if (!secureEqual(hello.secret, this.config.secret)) {
-          this.logger.warn('tunnel_auth_failed', { reason: 'invalid_secret' })
-          try { ws.close(4001, 'AUTH_INVALID') } catch { ws.terminate() }
+          failAuth('invalid_secret')
           return
         }
         authenticated = true
@@ -681,10 +867,11 @@ export class ReverseTunnelGateway {
           this.finalizeAgent(previous, { code: 4003, reason: 'CONNECTION_REPLACED' })
           this.agents.delete(service)
         }
+        const name = sanitizeAgentName(hello.name)
         agent = {
           ws,
           service,
-          name: hello.name ?? null,
+          name,
           connectedAt: Date.now(),
           lastPong: Date.now(),
           pendingNonces: [],
@@ -692,7 +879,7 @@ export class ReverseTunnelGateway {
           cleaned: false,
         }
         this.agents.set(service, agent)
-        this.logger.info('tunnel_connected', { service, hasName: Boolean(hello.name), replaced: Boolean(previous) })
+        this.logger.info('tunnel_connected', { service, hasName: Boolean(name), replaced: Boolean(previous) })
         this.sendFrame(agent, { type: 'tunnel.welcome', service, heartbeatIntervalMs: this.heartbeatIntervalMs })
         return
       }
@@ -735,14 +922,20 @@ export class ReverseTunnelGateway {
         const data = Buffer.from(frame.data, 'base64')
         if (stream.res.destroyed) {
           this.removeStream(agent, stream)
-          this.sendFrame(agent, { type: 'http.abort', streamId: stream.streamId })
+          this.sendFrame(agent, { type: 'http.abort', streamId: stream.streamId }, true)
+          return
+        }
+        if (stream.res.writableLength > MAX_TUNNEL_BUFFERED_BYTES) {
+          this.removeStream(agent, stream)
+          this.sendFrame(agent, { type: 'http.abort', streamId: stream.streamId }, true)
+          stream.res.destroy()
           return
         }
         try {
           stream.res.write(data)
         } catch {
           this.removeStream(agent, stream)
-          this.sendFrame(agent, { type: 'http.abort', streamId: stream.streamId })
+          this.sendFrame(agent, { type: 'http.abort', streamId: stream.streamId }, true)
           stream.res.destroy()
         }
         return
@@ -808,12 +1001,18 @@ export class ReverseTunnelGateway {
         if (stream.state === 'opening' || !stream.clientWs) {
           if (stream.queued.length >= MAX_WS_QUEUED_FRAMES || stream.queuedBytes + data.length > MAX_WS_MESSAGE_BYTES) {
             this.removeStream(agent, stream)
-            this.sendFrame(agent, { type: 'ws.close', streamId: stream.streamId, code: 1011, reason: 'queue overflow' })
+            this.sendFrame(agent, { type: 'ws.close', streamId: stream.streamId, code: 1011, reason: 'queue overflow' }, true)
             this.abortWsStream(stream, 502, 'TUNNEL_ABORTED')
             return
           }
           stream.queued.push({ binary: frame.binary, data })
           stream.queuedBytes += data.length
+          return
+        }
+        if (stream.clientWs.bufferedAmount > MAX_TUNNEL_BUFFERED_BYTES) {
+          this.removeStream(agent, stream)
+          this.sendFrame(agent, { type: 'ws.close', streamId: stream.streamId, code: 1011, reason: 'slow consumer' }, true)
+          this.closeClientWs(stream.clientWs, 1011, 'slow consumer')
           return
         }
         this.sendClientWsFrame(stream.clientWs, data, frame.binary)
@@ -835,8 +1034,9 @@ export class ReverseTunnelGateway {
     }
   }
 
-  private sendFrame(agent: AgentConnection, frame: Record<string, unknown>): boolean {
+  private sendFrame(agent: AgentConnection, frame: Record<string, unknown>, allowWhenBackpressured = false): boolean {
     if (agent.ws.readyState !== WebSocket.OPEN) return false
+    if (!allowWhenBackpressured && agent.ws.bufferedAmount > MAX_TUNNEL_BUFFERED_BYTES) return false
     try {
       agent.ws.send(JSON.stringify(frame))
       return true
@@ -914,11 +1114,16 @@ export class ReverseTunnelGateway {
   }
 
   public handleHttp(req: IncomingMessage, res: ServerResponse): void {
-    const proxy = this.checkProxyKey(req.headers[PROXY_KEY_HEADER])
-    if (proxy !== 'ok') {
-      this.logger.warn('tunnel_proxy_key_rejected', { service: 'opencode', reason: proxy })
-      writeJson(res, proxy === 'missing' ? 401 : 403, 'AUTH_INVALID', 'Proxy key required')
-      return
+    const preflight = isCorsPreflightRequest(req)
+    const preflightDeclaresProxyKey = preflight
+      && accessControlRequestsProxyKey(req.headers as Record<string, string | string[] | undefined>)
+    if (!preflight) {
+      const proxy = this.checkProxyKey(req.headers[PROXY_KEY_HEADER])
+      if (proxy !== 'ok') {
+        this.logger.warn('tunnel_proxy_key_rejected', { service: 'opencode', reason: proxy })
+        writeJson(res, proxy === 'missing' ? 401 : 403, 'AUTH_INVALID', 'Proxy key required')
+        return
+      }
     }
     const agent = this.agents.get('opencode')
     if (!this.config.opencode.enabled || !agent || agent.cleaned) {
@@ -944,6 +1149,8 @@ export class ReverseTunnelGateway {
       ended: false,
       cleaned: false,
       bodyBytes: 0,
+      preflight,
+      preflightDeclaresProxyKey,
     }
     agent.streams.set(streamId, stream)
     const headers = forwardHttpRequestHeaders(req.headers as Record<string, string | string[] | undefined>)
@@ -963,49 +1170,77 @@ export class ReverseTunnelGateway {
     res.on('close', () => {
       if (stream.cleaned || stream.ended) return
       this.removeStream(agent, stream)
-      this.sendFrame(agent, { type: 'http.abort', streamId })
+      this.sendFrame(agent, { type: 'http.abort', streamId }, true)
     })
     req.on('aborted', () => {
       if (stream.cleaned) return
       this.removeStream(agent, stream)
-      this.sendFrame(agent, { type: 'http.abort', streamId })
+      this.sendFrame(agent, { type: 'http.abort', streamId }, true)
       if (!res.headersSent && !res.destroyed) writeJson(res, 499, 'TUNNEL_ABORTED', 'Client aborted request')
     })
     req.on('error', () => {
       if (stream.cleaned) return
       this.removeStream(agent, stream)
-      this.sendFrame(agent, { type: 'http.abort', streamId })
+      this.sendFrame(agent, { type: 'http.abort', streamId }, true)
     })
-    void this.pumpRequestBody(stream)
+    this.pumpRequestBody(stream)
   }
 
-  private async pumpRequestBody(stream: HttpTunnelStream): Promise<void> {
+  private pumpRequestBody(stream: HttpTunnelStream): void {
     const { agent, req, res, streamId } = stream
-    try {
-      for await (const rawChunk of req) {
-        if (stream.cleaned) return
-        const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk as Uint8Array)
-        stream.bodyBytes += chunk.length
-        if (stream.bodyBytes > MAX_HTTP_BODY_BYTES) {
-          this.removeStream(agent, stream)
-          this.sendFrame(agent, { type: 'http.abort', streamId })
-          writeJson(res, 413, 'FRAME_TOO_LARGE', 'Request body too large')
-          return
-        }
-        if (!this.sendHttpChunks(agent, streamId, 'http.req.chunk', chunk)) {
-          this.removeStream(agent, stream)
-          if (!res.headersSent && !res.destroyed) writeJson(res, 503, 'HOST_OFFLINE', 'OpenCode tunnel agent is offline')
-          return
-        }
+    let settled = false
+    const cleanup = () => {
+      if (settled) return
+      settled = true
+      req.off('data', onData)
+      req.off('end', onEnd)
+      req.off('error', onError)
+      req.off('aborted', onAborted)
+    }
+    const onData = (rawChunk: Buffer | string) => {
+      if (stream.cleaned) {
+        cleanup()
+        return
       }
+      const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk)
+      if (chunk.length === 0) return
+      stream.bodyBytes += chunk.length
+      if (stream.bodyBytes > this.maxRequestBodyBytes) {
+        cleanup()
+        this.removeStream(agent, stream)
+        this.sendFrame(agent, { type: 'http.abort', streamId }, true)
+        writeJson(res, 413, 'FRAME_TOO_LARGE', 'Request body too large')
+        req.pause()
+        return
+      }
+      if (!this.sendHttpChunks(agent, streamId, 'http.req.chunk', chunk)) {
+        cleanup()
+        this.removeStream(agent, stream)
+        this.sendFrame(agent, { type: 'http.abort', streamId }, true)
+        if (!res.headersSent && !res.destroyed) writeJson(res, 503, 'HOST_OFFLINE', 'OpenCode tunnel agent is offline')
+        req.pause()
+      }
+    }
+    const onEnd = () => {
+      cleanup()
       if (stream.cleaned) return
-      this.sendFrame(agent, { type: 'http.req.end', streamId })
-    } catch {
+      if (!this.sendFrame(agent, { type: 'http.req.end', streamId })) {
+        this.removeStream(agent, stream)
+        if (!res.headersSent && !res.destroyed) writeJson(res, 503, 'HOST_OFFLINE', 'OpenCode tunnel agent is offline')
+      }
+    }
+    const onError = () => {
+      cleanup()
       if (stream.cleaned) return
       this.removeStream(agent, stream)
-      this.sendFrame(agent, { type: 'http.abort', streamId })
+      this.sendFrame(agent, { type: 'http.abort', streamId }, true)
       if (!res.headersSent && !res.destroyed) res.destroy()
     }
+    const onAborted = () => cleanup()
+    req.on('data', onData)
+    req.on('end', onEnd)
+    req.on('error', onError)
+    req.on('aborted', onAborted)
   }
 
   private sendHttpChunks(
@@ -1033,6 +1268,9 @@ export class ReverseTunnelGateway {
       return
     }
     const safeHeaders = forwardResponseHeaders(headers) as OutgoingHttpHeaders
+    if (stream.preflight && status >= 200 && status < 300 && this.config.opencode.proxyKey && stream.preflightDeclaresProxyKey) {
+      allowProxyKeyForPreflightResponse(safeHeaders as Record<string, string | string[]>, true)
+    }
     try {
       if (statusMessage) stream.res.writeHead(status, statusMessage, safeHeaders)
       else stream.res.writeHead(status, safeHeaders)
@@ -1047,7 +1285,7 @@ export class ReverseTunnelGateway {
   private failHttpStream(stream: HttpTunnelStream, agent: AgentConnection): void {
     if (stream.cleaned) return
     this.removeStream(agent, stream)
-    this.sendFrame(agent, { type: 'http.abort', streamId: stream.streamId })
+    this.sendFrame(agent, { type: 'http.abort', streamId: stream.streamId }, true)
     if (!stream.headSent && !stream.res.headersSent && !stream.res.destroyed) {
       writeJson(stream.res, 502, 'TUNNEL_ERROR', 'OpenCode tunnel response failed')
     } else {
@@ -1143,12 +1381,22 @@ export class ReverseTunnelGateway {
             try { clientWs.close(1009, 'message too big') } catch { clientWs.terminate() }
             return
           }
-          this.sendFrame(stream.agent, {
+          const sent = this.sendFrame(stream.agent, {
             type: 'ws.frame',
             streamId: stream.streamId,
             binary: isBinary,
             data: buffer.toString('base64'),
           })
+          if (!sent) {
+            this.removeStream(stream.agent, stream)
+            this.sendFrame(stream.agent, {
+              type: 'ws.close',
+              streamId: stream.streamId,
+              code: 1011,
+              reason: 'slow consumer',
+            }, true)
+            try { clientWs.close(1011, 'tunnel backpressure') } catch { clientWs.terminate() }
+          }
         })
         clientWs.on('close', (code, reason) => {
           if (stream.cleaned) return
@@ -1158,7 +1406,7 @@ export class ReverseTunnelGateway {
             streamId: stream.streamId,
             code: normalizeWireCloseCode(code),
             reason: truncateCloseReason(reason.toString()),
-          })
+          }, true)
         })
         clientWs.on('error', () => {
           try { clientWs.terminate() } catch { /* already closed */ }
