@@ -11,6 +11,7 @@ import { parseLogLevel } from './logger.js'
 import { parseIceConfig } from './ice.js'
 import { parseWebrtcFallbackTimeoutMs } from './config.js'
 import { parseTunnelConfigFromEnv } from './tunnel.js'
+import { parseOpenTunnelConfigFromEnv } from './opentunnel.js'
 
 const port = Number(process.env.DSH_SERVER_PORT ?? '8080')
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid DSH_SERVER_PORT.')
@@ -25,8 +26,13 @@ const maxFramesPerSec = parseMaxFramesPerSec(process.env.DSH_SERVER_MAX_FRAMES_P
 const logLevel = parseLogLevel(process.env.DSH_SERVER_LOG_LEVEL)
 
 let tunnel: ReturnType<typeof parseTunnelConfigFromEnv>
+let openTunnel: ReturnType<typeof parseOpenTunnelConfigFromEnv>
 try {
   tunnel = parseTunnelConfigFromEnv(process.env, { publicUrl, defaultBindHost: host })
+  openTunnel = parseOpenTunnelConfigFromEnv(process.env, {
+    publicUrl,
+    ...(tunnel?.opencodeHost ? { opencodeHost: tunnel.opencodeHost } : {}),
+  })
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Invalid tunnel configuration.')
   process.exit(1)
@@ -49,6 +55,7 @@ const app = createRemoteServer({
   p2p: { enabled: process.env.DSH_SERVER_P2P_ENABLED === '1' },
   attentionWebhookUrl: process.env.DSH_SERVER_ATTENTION_WEBHOOK_URL,
   ...(tunnel ? { tunnel } : {}),
+  ...(openTunnel ? { opentunnel: openTunnel } : {}),
 })
 
 let tunnelListening = true

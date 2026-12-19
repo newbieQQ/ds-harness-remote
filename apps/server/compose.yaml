@@ -37,10 +37,57 @@ services:
       DSH_SERVER_OPENCODE_BIND_HOST: ${DSH_SERVER_OPENCODE_BIND_HOST:-}
       DSH_SERVER_OPENCODE_PUBLIC_URL: ${DSH_SERVER_OPENCODE_PUBLIC_URL:-}
       DSH_SERVER_OPENCODE_PROXY_KEY: ${DSH_SERVER_OPENCODE_PROXY_KEY:-}
+      # Optional official OpenTunnel API gateway (empty values keep it disabled).
+      DSH_SERVER_OPENTUNNEL_HOST: ${DSH_SERVER_OPENTUNNEL_HOST:-}
+      DSH_SERVER_OPENTUNNEL_UPSTREAM_URL: ${DSH_SERVER_OPENTUNNEL_UPSTREAM_URL:-}
+      DSH_SERVER_OPENTUNNEL_ADMIN_TOKEN: ${DSH_SERVER_OPENTUNNEL_ADMIN_TOKEN:-}
+      DSH_SERVER_OPENTUNNEL_PUBLIC_URL: ${DSH_SERVER_OPENTUNNEL_PUBLIC_URL:-}
     volumes:
       - server-data:/data
     restart: unless-stopped
     init: true
+
+  # Optional official OpenTunnel Server (upstream Rust service + DNSPod exec hook).
+  # Enable with: docker compose --profile opentunnel up -d
+  # Prepare MySQL 8 and set OPENTUNNEL_DOMAIN / OPENTUNNEL_DATABASE_URL / ACME_* /
+  # TENCENTCLOUD_SECRET_* / DNSPOD_DOMAIN in .env. HTTP_LISTEN stays internal for the
+  # DSH Server OpenTunnel gateway; expose TLS_LISTEN (8443) behind L4 SNI routing if
+  # tunnel visitors are served publicly. Configure OPENTUNNEL_DOMAIN and the wildcard
+  # DNS records first; do not expose HTTP_LISTEN or DB directly to the internet.
+  opentunnel:
+    image: ${DSH_OPENTUNNEL_IMAGE:-ghcr.io/newbieqq/ds-harness-remote-opentunnel:latest}
+    profiles: ["opentunnel"]
+    restart: unless-stopped
+    environment:
+      OPENTUNNEL_DOMAIN: ${OPENTUNNEL_DOMAIN:-ot.example.com}
+      DATABASE_URL: ${OPENTUNNEL_DATABASE_URL:-}
+      TLS_LISTEN: "[::]:8443"
+      HTTP_LISTEN: "0.0.0.0:8080"
+      HTTP_MODE: serve
+      PROXY_PROTOCOL: "false"
+      INTERNAL_LISTEN: off
+      ISSUER: acme
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_URL: ${ACME_URL:-}
+      ACME_EAB_KID: ${ACME_EAB_KID:-}
+      ACME_EAB_HMAC_KEY: ${ACME_EAB_HMAC_KEY:-}
+      ACME_ACCOUNT_KEY_JWK: ${ACME_ACCOUNT_KEY_JWK:-}
+      DNS_PROVIDER: exec
+      DNS_HOOK: /usr/local/bin/dnspod-dns-hook.py
+      TENCENTCLOUD_SECRET_ID: ${TENCENTCLOUD_SECRET_ID:-}
+      TENCENTCLOUD_SECRET_KEY: ${TENCENTCLOUD_SECRET_KEY:-}
+      DNSPOD_DOMAIN: ${DNSPOD_DOMAIN:-}
+      DNSPOD_TTL: ${DNSPOD_TTL:-600}
+      ADMIN_TOKEN: ${DSH_SERVER_OPENTUNNEL_ADMIN_TOKEN:-}
+      TRUSTED_PROXY_RANGES: ${OPENTUNNEL_TRUSTED_PROXY_RANGES:-127.0.0.1/32,::1/128,172.16.0.0/12}
+      LOG_FORMAT: text
+    expose:
+      - "8080"
+    # Map public tunnel TLS traffic here when this host owns 443 (L4 SNI pass-through):
+    # ports:
+    #   - "443:8443"
+    security_opt:
+      - no-new-privileges:true
 
   # Optional auto-updater: `docker compose --profile auto-update up -d`.
   # It only updates containers labeled com.centurylinklabs.watchtower.enable=true

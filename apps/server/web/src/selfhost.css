@@ -838,6 +838,34 @@ body {
   word-break: break-word;
 }
 
+.open-tunnel-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  color: var(--color-text-secondary);
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+  min-width: 0;
+}
+
+.open-tunnel-registration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3);
+  background-color: var(--color-background-muted);
+  border-radius: var(--radius-element);
+}
+
+.tunnel-legacy-collapsed .tunnel-list {
+  display: none;
+}
+
+.open-tunnel-panel .tunnel-command-block .install-head {
+  margin-top: var(--spacing-2);
+}
+
 .devices-list-head {
   display: flex;
   align-items: baseline;

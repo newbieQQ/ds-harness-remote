@@ -30,9 +30,15 @@ export interface TunnelUpgradeDelegate {
   handlesHost(hostHeader: string | undefined): boolean
 }
 
+export interface OpenTunnelUpgradeDelegate {
+  handlesHost(hostHeader: string | undefined): boolean
+  handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void
+}
+
 export interface GatewayOptions extends GatewayTimingOptions {
   p2p?: P2pSignaling
   tunnel?: TunnelUpgradeDelegate
+  openTunnel?: OpenTunnelUpgradeDelegate
   maxFramesPerSec?: number
   logLevel?: LogLevel
   logger?: Logger
@@ -174,8 +180,13 @@ export class Gateway {
     const portlessOrigin = publicUrl.port === '' ? undefined : `${publicUrl.protocol}//${publicUrl.hostname}`
 
     store.onInvalidate = id => this.disconnect(id, 'AUTH_INVALID')
+    const openTunnel = options.openTunnel
     const tunnel = options.tunnel
     server.on('upgrade', (req, socket, head) => {
+      if (openTunnel?.handlesHost(req.headers.host)) {
+        openTunnel.handleUpgrade(req, socket, head)
+        return
+      }
       const path = requestPath(req.url)
       if (tunnel) {
         if (req.url === '/ws/v1/tunnel') {

@@ -45,12 +45,23 @@ const stateSchema = z.object({
   devices: z.record(z.string(), savedDeviceSchema), tokens: z.record(z.string(), tokenSchema),
   // Optional so legacy state.json files without persisted browser sessions keep loading.
   webSessions: z.record(z.string(), webSessionSchema).optional(),
+  // Optional: admin-disabled public tunnel IDs (id -> disabledAt Unix ms). Legacy files default to {}.
+  disabledOpenTunnels: z.record(z.string(), z.number()).optional(),
 })
 export type SavedDevice = z.infer<typeof savedDeviceSchema>
 type SavedWebSession = z.infer<typeof webSessionSchema>
 type SavedToken = z.infer<typeof tokenSchema>
-type StoreState = Omit<z.infer<typeof stateSchema>, 'webSessions'> & { webSessions: Record<string, SavedWebSession> }
-type SaveSnapshot = { devices?: Record<string, SavedDevice>; tokens?: Record<string, SavedToken>; webSessions?: Record<string, SavedWebSession> }
+type StoreState = Omit<z.infer<typeof stateSchema>, 'webSessions' | 'disabledOpenTunnels'> & {
+  webSessions: Record<string, SavedWebSession>
+  disabledOpenTunnels: Record<string, number>
+}
+type SaveSnapshot = {
+  devices?: Record<string, SavedDevice>
+  tokens?: Record<string, SavedToken>
+  webSessions?: Record<string, SavedWebSession>
+  disabledOpenTunnels?: Record<string, number>
+}
+export const OPEN_TUNNEL_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
 const MAX_WEB_SESSIONS = 256
 type SaveOptions = { fromTouchTimer?: boolean }
 type IssuedTokens = { accessToken: string; refreshToken: string; accessTokenExpiresAt: number; refreshTokenExpiresAt: number }
@@ -79,8 +90,8 @@ export class Store {
     const salt = previous?.salt ?? secret()
     const verifier = scryptSync(password, salt, 32).toString('hex')
     this.state = previous
-      ? { ...previous, webSessions: previous.webSessions ?? {} }
-      : { version: 1, account, salt, verifier, devices: {}, tokens: {}, webSessions: {} }
+      ? { ...previous, webSessions: previous.webSessions ?? {}, disabledOpenTunnels: previous.disabledOpenTunnels ?? {} }
+      : { version: 1, account, salt, verifier, devices: {}, tokens: {}, webSessions: {}, disabledOpenTunnels: {} }
     if (this.state.account !== account) this.state.devices = {}
     if (this.state.account !== account || !equal(this.state.verifier, verifier)) {
       this.state.tokens = {}
@@ -129,6 +140,7 @@ export class Store {
       const devices = snapshot?.devices ?? this.state.devices
       const tokens = snapshot?.tokens ?? this.state.tokens
       const webSessions = snapshot?.webSessions ?? this.state.webSessions
+      const disabledOpenTunnels = snapshot?.disabledOpenTunnels ?? this.state.disabledOpenTunnels
       const header = JSON.stringify({
         version: this.state.version,
         account: this.state.account,
@@ -136,6 +148,7 @@ export class Store {
         verifier: this.state.verifier,
         devices,
         webSessions,
+        disabledOpenTunnels,
       })
       const tokenKeys = Object.keys(tokens)
       const parts: string[] = [header.slice(0, -1), ',"tokens":{']
@@ -186,6 +199,23 @@ export class Store {
   hasValidWebSession(tokenHash: string, now = Date.now()): boolean {
     if (!Object.hasOwn(this.state.webSessions, tokenHash)) return false
     return this.state.webSessions[tokenHash]!.expires > now
+  }
+  isOpenTunnelDisabled(id: string): boolean {
+    return Object.hasOwn(this.state.disabledOpenTunnels, id)
+  }
+  disabledOpenTunnelIds(): Record<string, number> {
+    return { ...this.state.disabledOpenTunnels }
+  }
+  /** Persist or clear a disabled OpenTunnel tunnel ID. `disabledAt === null` clears it. */
+  async setOpenTunnelDisabled(id: string, disabledAt: number | null): Promise<void> {
+    if (typeof id !== 'string' || !OPEN_TUNNEL_ID_PATTERN.test(id)) throw new ApiError('INVALID_MESSAGE')
+    await this.enqueue(async () => {
+      const candidate: Record<string, number> = { ...this.state.disabledOpenTunnels }
+      if (disabledAt === null) delete candidate[id]
+      else candidate[id] = disabledAt
+      await this.save({ disabledOpenTunnels: candidate })
+      this.state.disabledOpenTunnels = candidate
+    })
   }
   async createWebSession(tokenHash: string, expires: number): Promise<void> {
     await this.enqueue(async () => {

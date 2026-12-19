@@ -14,7 +14,7 @@ import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useToast } from '@astryxdesign/core/Toast'
 import { Check, Copy, Laptop, LogOut, Pencil, RefreshCw, Trash2 } from 'lucide-react'
-import { api, RequestError, type Device, type DeviceList, type Tunnel, type TunnelList } from './api'
+import { api, RequestError, type Device, type DeviceList, type OpenTunnelStatus, type OpenTunnelTunnel, type Tunnel, type TunnelList } from './api'
 import { copyText } from './clipboard'
 import { SiteFooter } from './SiteFooter'
 import { TopBar } from './TopBar'
@@ -51,21 +51,36 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
   const [deleteError, setDeleteError] = useState('')
   const [copyState, setCopyState] = useState<CopyStatus>('idle')
   const [tunnelCopy, setTunnelCopy] = useState<{ service: string; target: 'url' | 'command'; status: CopyStatus }>()
+  const [openTunnel, setOpenTunnel] = useState<OpenTunnelStatus>()
+  const [openTunnelError, setOpenTunnelError] = useState(false)
+  const [openTunnelLoaded, setOpenTunnelLoaded] = useState(false)
+  const [openTunnelBusy, setOpenTunnelBusy] = useState<string>()
+  const [openTunnelCopy, setOpenTunnelCopy] = useState<{ target: 'service' | 'pair' | 'url'; status: CopyStatus }>()
+  const [nowTick, setNowTick] = useState(0)
   const copyTimer = useRef<number | undefined>(undefined)
   const tunnelCopyTimer = useRef<number | undefined>(undefined)
+  const openTunnelCopyTimer = useRef<number | undefined>(undefined)
   const toast = useToast()
 
   useEffect(() => () => {
     if (copyTimer.current !== undefined) window.clearTimeout(copyTimer.current)
     if (tunnelCopyTimer.current !== undefined) window.clearTimeout(tunnelCopyTimer.current)
+    if (openTunnelCopyTimer.current !== undefined) window.clearTimeout(openTunnelCopyTimer.current)
   }, [])
+
+  useEffect(() => {
+    if (!openTunnel?.registration.open) return
+    const timer = window.setInterval(() => setNowTick(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [openTunnel?.registration.open])
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    const [devicesResult, tunnelResult] = await Promise.allSettled([
+    const [devicesResult, tunnelResult, openTunnelResult] = await Promise.allSettled([
       api<DeviceList>('/account/devices'),
       api<TunnelList>('/account/tunnels'),
+      api<OpenTunnelStatus>('/account/opentunnel'),
     ])
     if (devicesResult.status === 'fulfilled') {
       setResult(devicesResult.value)
@@ -90,10 +105,72 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
       }
       setTunnelError(true)
     }
+    if (openTunnelResult.status === 'fulfilled') {
+      setOpenTunnel(openTunnelResult.value)
+      setOpenTunnelError(false)
+    } else {
+      const err = openTunnelResult.reason
+      if (err instanceof RequestError && err.status === 401) {
+        onSignedOut()
+        setLoading(false)
+        return
+      }
+      setOpenTunnelError(true)
+    }
+    setOpenTunnelLoaded(true)
     setTunnelLoaded(true)
     setUpdated(new Date().toLocaleTimeString('zh-CN'))
     setLoading(false)
   }, [onSignedOut])
+
+  async function reloadOpenTunnel() {
+    try {
+      const next = await api<OpenTunnelStatus>('/account/opentunnel')
+      setOpenTunnel(next)
+      setOpenTunnelError(false)
+    } catch (err) {
+      if (err instanceof RequestError && err.status === 401) onSignedOut()
+      else setOpenTunnelError(true)
+    }
+  }
+
+  async function copyOpenTunnelValue(target: 'service' | 'pair' | 'url', value: string) {
+    const ok = await copyText(value)
+    setOpenTunnelCopy({ target, status: ok ? 'copied' : 'error' })
+    if (openTunnelCopyTimer.current !== undefined) window.clearTimeout(openTunnelCopyTimer.current)
+    openTunnelCopyTimer.current = window.setTimeout(() => setOpenTunnelCopy(undefined), 2000)
+  }
+
+  async function setRegistration(open: boolean) {
+    if (openTunnelBusy) return
+    setOpenTunnelBusy(open ? 'open' : 'close')
+    try {
+      const result = await api<{ registration: OpenTunnelStatus['registration'] }>('/account/opentunnel/registration', open ? { open: true, durationMinutes: 10, maxRegistrations: 1 } : { open: false })
+      setOpenTunnel(current => current ? { ...current, registration: result.registration } : current)
+      toast({ body: open ? '已开放临时注册窗口（10 分钟，1 台）' : '已关闭注册窗口，继续拦截陌生注册', type: 'info', uniqueID: 'open-tunnel-feedback' })
+    } catch (err) {
+      if (err instanceof RequestError && err.status === 401) { onSignedOut(); return }
+      toast({ body: err instanceof Error ? err.message : '操作失败，请重试。', type: 'error', uniqueID: 'open-tunnel-feedback' })
+    } finally {
+      setOpenTunnelBusy(undefined)
+    }
+  }
+
+  async function toggleTunnel(tunnel: OpenTunnelTunnel) {
+    if (openTunnelBusy) return
+    const action = tunnel.disabled ? 'enable' : 'disable'
+    setOpenTunnelBusy(`${action}:${tunnel.id}`)
+    try {
+      await api(`/account/opentunnel/tunnels/${encodeURIComponent(tunnel.id)}/${action}`, {})
+      await reloadOpenTunnel()
+      toast({ body: tunnel.disabled ? `已恢复隧道 ${tunnel.id}` : `已禁用隧道 ${tunnel.id} 并踢下线`, type: 'info', uniqueID: 'open-tunnel-feedback' })
+    } catch (err) {
+      if (err instanceof RequestError && err.status === 401) { onSignedOut(); return }
+      toast({ body: err instanceof Error ? err.message : '操作失败，请重试。', type: 'error', uniqueID: 'open-tunnel-feedback' })
+    } finally {
+      setOpenTunnelBusy(undefined)
+    }
+  }
 
   useEffect(() => {
     void load()
@@ -221,6 +298,15 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
     proxyHeaderName: null,
   }]
   const tunnelServerOrigin = result?.serverUrl ?? (typeof window !== 'undefined' ? window.location.origin : '')
+  const legacyTunnelCollapsed = Boolean(openTunnel?.enabled && tunnelItems.every(item => !item.enabled && !item.online))
+  const openTunnelOrigin = openTunnel?.publicUrl ?? tunnelServerOrigin
+  const openTunnelRemainingSec = openTunnel?.registration.open && openTunnel.registration.expiresAt
+    ? Math.max(0, Math.ceil((openTunnel.registration.expiresAt - Math.max(nowTick, Date.now())) / 1000))
+    : 0
+  const openTunnelServiceCommand = `opencode service set env OPENTUNNEL_API ${openTunnelOrigin}`
+  const openTunnelPairCommand = `OPENTUNNEL_API=${openTunnelOrigin} opencode pair --remote`
+  const openTunnelCount = openTunnel?.stats.tunnels ?? openTunnel?.tunnels.length ?? 0
+  const openTunnelConnections = openTunnel?.stats.tunnelConnections ?? openTunnel?.stats.bridgesAttached ?? '-'
 
   const columns: TableColumn<DeviceRow>[] = [
     {
@@ -438,9 +524,11 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
             </div>
           </section>
 
-          <section className="tunnel-panel" aria-label="远程隧道">
+          <section className={`tunnel-panel${legacyTunnelCollapsed ? ' tunnel-legacy-collapsed' : ''}`} aria-label="远程隧道">
             <div className="tunnel-head">
-              <Text as="span" type="body" weight="semibold" className="tunnel-title">远程隧道（OpenCode）</Text>
+              <Text as="span" type="body" weight="semibold" className="tunnel-title">
+                {legacyTunnelCollapsed ? '旧版自定义远程隧道（未启用，已收纳）' : '远程隧道（OpenCode）'}
+              </Text>
               <Text as="span" type="body" color="secondary" className="tunnel-hint">
                 由私人自部署 Server 在应用层转发到电脑上的 OpenCode，不同于 DSH 的端到端盲转发。
               </Text>
@@ -612,6 +700,133 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
                 )
               })}
             </div>
+          </section>
+
+          <section className="tunnel-panel open-tunnel-panel" aria-label="OpenTunnel 官方穿透">
+            <div className="tunnel-head">
+              <Text as="span" type="body" weight="semibold" className="tunnel-title">OpenTunnel 官方穿透</Text>
+              <Text as="span" type="body" color="secondary" className="tunnel-hint">
+                并排部署的官方 OpenTunnel Server：电脑端自动建连，手机端扫配对码即可连接。
+              </Text>
+            </div>
+            {openTunnelError ? (
+              <Text as="p" display="block" type="body" color="secondary" className="tunnel-note">OpenTunnel 状态获取失败，请点击上方「刷新」重试。</Text>
+            ) : !openTunnelLoaded ? (
+              <Skeleton width={240} height={20} radius={1} />
+            ) : !openTunnel?.enabled ? (
+              <details className="tunnel-config-help">
+                <summary className="tunnel-config-summary">未启用 · 如何配置</summary>
+                <Text as="p" display="block" type="body" color="secondary" className="tunnel-config-copy">
+                  在服务端配置 <code className="guide-inline-code">DSH_SERVER_OPENTUNNEL_HOST</code>、<code className="guide-inline-code">DSH_SERVER_OPENTUNNEL_UPSTREAM_URL</code>（内部 http:// 地址）及可选的 <code className="guide-inline-code">DSH_SERVER_OPENTUNNEL_ADMIN_TOKEN</code>、<code className="guide-inline-code">DSH_SERVER_OPENTUNNEL_PUBLIC_URL</code> 后重启服务。
+                </Text>
+              </details>
+            ) : (
+              <>
+                <div className="open-tunnel-metrics">
+                  <span className="summary-item">API：<Code className="tunnel-url">{openTunnelOrigin}</Code></span>
+                  <IconButton
+                    label={openTunnelCopy?.target === 'url' && openTunnelCopy.status === 'copied' ? '已复制 API 地址' : '复制 API 地址'}
+                    icon={openTunnelCopy?.target === 'url' && openTunnelCopy.status === 'copied' ? <Check size={15} strokeWidth={1.75} /> : <Copy size={15} strokeWidth={1.75} />}
+                    variant="ghost" size="sm" tooltip="复制 API 地址"
+                    onClick={() => void copyOpenTunnelValue('url', openTunnelOrigin)}
+                  />
+                  <span className="summary-divider" aria-hidden="true" />
+                  <span className="summary-item">在线桥接：{openTunnel.activeBridges}</span>
+                  <span className="summary-divider" aria-hidden="true" />
+                  <span className="summary-item">活跃连接：{openTunnelConnections}</span>
+                  <span className="summary-divider" aria-hidden="true" />
+                  <span className="summary-item">已注册隧道：{openTunnelCount}</span>
+                </div>
+
+                <div className="open-tunnel-registration">
+                  <div className="tunnel-status-line">
+                    <Text as="span" type="body" weight="semibold">临时注册窗口</Text>
+                    <StatusDot variant={openTunnel.registration.open ? 'warning' : 'neutral'} label="注册窗口" />
+                    <Text as="span" type="body" color="secondary">
+                      {openTunnel.registration.open
+                        ? `开放中 · 剩余 ${Math.floor(openTunnelRemainingSec / 60)} 分 ${openTunnelRemainingSec % 60} 秒 · 剩余 ${openTunnel.registration.remainingUses} 次`
+                        : '已关闭（拦截陌生注册）'}
+                    </Text>
+                  </div>
+                  <div className="devices-actions">
+                    <Button
+                      label="开放 10 分钟注册（1 台）" variant="primary" size="sm"
+                      isLoading={openTunnelBusy === 'open'}
+                      isDisabled={Boolean(openTunnelBusy) || openTunnel.registration.open}
+                      onClick={() => void setRegistration(true)}
+                    />
+                    <Button
+                      label="立即关闭" variant="secondary" size="sm"
+                      isLoading={openTunnelBusy === 'close'}
+                      isDisabled={Boolean(openTunnelBusy) || !openTunnel.registration.open}
+                      onClick={() => void setRegistration(false)}
+                    />
+                  </div>
+                </div>
+
+                <div className="tunnel-list">
+                  {openTunnel.tunnels.length === 0 ? (
+                    <Text as="p" display="block" type="body" color="secondary" className="tunnel-note">
+                      {openTunnel.adminConfigured ? '暂无已注册隧道。' : '未配置服务端 ADMIN_TOKEN，暂无法列出官方隧道；已禁用的隧道仍会显示。'}
+                    </Text>
+                  ) : openTunnel.tunnels.map(tunnel => {
+                    const statusLabel = tunnel.disabled ? '已禁用' : tunnel.activeBridges > 0 ? '在线' : tunnel.status === 'online' ? '在线' : '离线'
+                    const busyKey = `${tunnel.disabled ? 'enable' : 'disable'}:${tunnel.id}`
+                    return (
+                      <div className="tunnel-item" key={tunnel.id}>
+                        <div className="tunnel-status-line">
+                          <Code className="tunnel-url">{tunnel.id}</Code>
+                          {tunnel.hostname && <Text as="span" type="body" color="secondary" className="tunnel-agent">{tunnel.hostname}</Text>}
+                          <StatusDot variant={tunnel.disabled ? 'error' : tunnel.activeBridges > 0 ? 'success' : 'neutral'} label={statusLabel} />
+                          <Text as="span" type="body" color="secondary" className="tunnel-state">{statusLabel}</Text>
+                          <Text as="span" type="body" color="secondary" className="tunnel-state">桥接 {tunnel.activeBridges}</Text>
+                          {tunnel.certExpiresAt && <Text as="span" type="body" color="secondary" className="tunnel-state">证书到期 {tunnel.certExpiresAt.slice(0, 10)}</Text>}
+                          <Button
+                            label={tunnel.disabled ? '恢复' : '禁用（踢下线）'}
+                            variant={tunnel.disabled ? 'secondary' : 'ghost'}
+                            size="sm"
+                            isLoading={openTunnelBusy === busyKey}
+                            isDisabled={Boolean(openTunnelBusy)}
+                            onClick={() => void toggleTunnel(tunnel)}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+
+                <div className="tunnel-command-block">
+                  <div className="install-head">
+                    <Text as="span" type="body" color="secondary" className="field-caption">电脑端一键复制：把 OpenCode 接到本 OpenTunnel</Text>
+                    <span className="copy-feedback" data-state={openTunnelCopy?.target === 'service' ? openTunnelCopy.status : 'idle'} role="status" aria-live="polite">
+                      {openTunnelCopy?.target === 'service' && openTunnelCopy.status === 'copied' ? '已复制' : openTunnelCopy?.target === 'service' && openTunnelCopy.status === 'error' ? '复制失败' : ''}
+                    </span>
+                  </div>
+                  <div className="install-command tunnel-command">
+                    <Code className="install-command-code tunnel-command-code">{openTunnelServiceCommand}</Code>
+                    <IconButton
+                      label="复制后台服务 OPENTUNNEL_API 配置命令" icon={<Copy size={16} strokeWidth={1.75} />}
+                      variant="ghost" size="sm" tooltip="复制命令"
+                      onClick={() => void copyOpenTunnelValue('service', openTunnelServiceCommand)}
+                    />
+                  </div>
+                  <div className="install-head">
+                    <Text as="span" type="body" color="secondary" className="field-caption">首次配对（PowerShell 使用 <code className="guide-inline-code">$env:OPENTUNNEL_API="{openTunnelOrigin}"; opencode pair --remote</code>；Bash 如下）</Text>
+                    <span className="copy-feedback" data-state={openTunnelCopy?.target === 'pair' ? openTunnelCopy.status : 'idle'} role="status" aria-live="polite">
+                      {openTunnelCopy?.target === 'pair' && openTunnelCopy.status === 'copied' ? '已复制' : openTunnelCopy?.target === 'pair' && openTunnelCopy.status === 'error' ? '复制失败' : ''}
+                    </span>
+                  </div>
+                  <div className="install-command tunnel-command">
+                    <Code className="install-command-code tunnel-command-code">{openTunnelPairCommand}</Code>
+                    <IconButton
+                      label="复制首次配对命令" icon={<Copy size={16} strokeWidth={1.75} />}
+                      variant="ghost" size="sm" tooltip="复制命令"
+                      onClick={() => void copyOpenTunnelValue('pair', openTunnelPairCommand)}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
           </section>
 
           <section className="devices-list-section" aria-labelledby="devices-list-title">

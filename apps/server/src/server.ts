@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
 import { z } from 'zod'
 import { MAX_DEVICE_NAME_LENGTH, deviceRegistrationRequestSchema, deviceRefreshRequestSchema, parseWireJson, registerOwnedRoleRequestSchema } from '@ds-harness-remote/protocol'
-import { ApiError, Store, equal, hash, redactPersistError, secret } from './store.js'
+import { ApiError, OPEN_TUNNEL_ID_PATTERN, Store, equal, hash, redactPersistError, secret } from './store.js'
 import { Gateway } from './gateway.js'
 import { P2pSignaling } from './p2p.js'
 import { fileP2pHistory, type P2pHistory } from './p2p-history.js'
@@ -14,6 +14,11 @@ import { AttentionWebhookDispatcher, type AttentionWebhookOptions } from './atte
 import { buildIceServers, parseIceConfig, type IceConfig } from './ice.js'
 import { Logger, type LogLevel } from './logger.js'
 import { disabledTunnelStatus, ReverseTunnelGateway, type TunnelConfig } from './tunnel.js'
+import {
+  disabledOpenTunnelStatus,
+  OpenTunnelGate,
+  type OpenTunnelConfig,
+} from './opentunnel.js'
 import {
   FORCE_TERMINATE_GRACE_MS_RANGE,
   HEARTBEAT_DISCONNECT_MS_MAX,
@@ -47,6 +52,7 @@ export interface Config {
   attentionWebhookUrl?: string
   attentionWebhookOptions?: Omit<AttentionWebhookOptions, 'logger'>
   tunnel?: TunnelConfig
+  opentunnel?: OpenTunnelConfig
 }
 
 /**
@@ -92,6 +98,11 @@ export {
 export type { GatewayTimingOptions, NormalizedGatewayOptions } from './config.js'
 
 const loginSchema = z.object({ email: z.string().min(1).max(254), password: z.string().min(1).max(1024), rememberDevice: z.boolean().optional() }).strict()
+const openTunnelRegistrationSchema = z.object({
+  open: z.boolean(),
+  durationMinutes: z.number().int().min(1).max(60).optional(),
+  maxRegistrations: z.number().int().min(1).max(10).optional(),
+}).strict()
 const SESSION_TTL_MS = 8 * 3600_000
 const REMEMBER_DEVICE_TTL_MS = 30 * 86400_000
 const MAX_ACCOUNT_SESSIONS = 256
@@ -215,7 +226,12 @@ export function createRemoteServer(config: Config) {
   function cookie(value: string, age: number): string { return `dsh_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${url.protocol === 'https:' ? '; Secure' : ''}` }
   const profile = () => ({ account: store.account, profile: { displayName: store.account }, isAdmin: false })
   let tunnel: ReverseTunnelGateway | undefined
+  let openTunnel: OpenTunnelGate | undefined
   const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, (req, res) => {
+    if (openTunnel?.handlesHost(req.headers.host)) {
+      openTunnel.handleHttp(req, res)
+      return
+    }
     if (tunnel?.handlesHost(req.headers.host)) {
       tunnel.handleHttp(req, res)
       return
@@ -260,9 +276,24 @@ export function createRemoteServer(config: Config) {
       resolveClientAddress: req => clientAddress(req, trustedProxyIps),
     })
   }
+  if (config.opentunnel) {
+    openTunnel = new OpenTunnelGate(config.opentunnel, {
+      publicUrl: url.origin,
+      ...(config.tunnel?.opencodeHost ? { opencodeHost: config.tunnel.opencodeHost } : {}),
+      store,
+      logger: logger.child('open-tunnel'),
+      resolveClientAddress: req => clientAddress(req, trustedProxyIps),
+    })
+  }
   const gateway = new Gateway(server, store, url.origin, {
     p2p,
     tunnel,
+    openTunnel: openTunnel
+      ? {
+          handlesHost: hostHeader => openTunnel!.handlesHost(hostHeader),
+          handleUpgrade: (req, socket, head) => openTunnel!.handleUpgrade(req, socket, head),
+        }
+      : undefined,
     ...timing,
     webrtcFallbackTimeoutMs: config.webrtcFallbackTimeoutMs,
     maxFramesPerSec: normalizeMaxFramesPerSec(config.maxFramesPerSec),
@@ -336,6 +367,25 @@ export function createRemoteServer(config: Config) {
     if (method === 'GET' && path === '/api/v1/account/tunnels') {
       accountAuth(req)
       json(res, 200, { items: tunnel ? tunnel.status() : disabledTunnelStatus() }); return
+    }
+    if (method === 'GET' && path === '/api/v1/account/opentunnel') {
+      accountAuth(req)
+      json(res, 200, openTunnel ? await openTunnel.status() : disabledOpenTunnelStatus()); return
+    }
+    if (method === 'POST' && path === '/api/v1/account/opentunnel/registration') {
+      accountAuth(req)
+      if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
+      const payload = openTunnelRegistrationSchema.parse(await body(req))
+      json(res, 200, { registration: openTunnel.setRegistration(payload) }); return
+    }
+    const openTunnelTunnelMatch = new RegExp(`^/api/v1/account/opentunnel/tunnels/([^/]+)/(disable|enable)$`).exec(path)
+    if (method === 'POST' && openTunnelTunnelMatch) {
+      accountAuth(req)
+      if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
+      const targetId = openTunnelTunnelMatch[1]!
+      if (!OPEN_TUNNEL_ID_PATTERN.test(targetId)) throw new ApiError('INVALID_MESSAGE')
+      const result = await openTunnel.setTunnelDisabled(targetId, openTunnelTunnelMatch[2] === 'disable')
+      json(res, 200, result); return
     }
     const accountDeviceMatch = /^\/api\/v1\/account\/devices\/([^/]+)$/.exec(path)
     if (method === 'PATCH' && accountDeviceMatch) {
@@ -431,15 +481,16 @@ export function createRemoteServer(config: Config) {
     throw new ApiError('METHOD_NOT_FOUND', 404)
   }
   return {
-    server, store, gateway, logger, ...(tunnel ? { tunnel } : {}),
+    server, store, gateway, logger, ...(tunnel ? { tunnel } : {}), ...(openTunnel ? { openTunnel } : {}),
     close: async () => {
       attentionWebhook?.close()
       gateway.close()
       const tunnelClosed = tunnel?.close()
+      const openTunnelClosed = openTunnel?.close()
       const p2pClosed = p2p?.close()
       server.closeAllConnections()
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
-      await Promise.all([store.flush(), p2pClosed, tunnelClosed])
+      await Promise.all([store.flush(), p2pClosed, tunnelClosed, openTunnelClosed])
     },
   }
 }

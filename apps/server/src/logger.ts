@@ -38,6 +38,10 @@ export const SENSITIVE_KEYS: readonly string[] = [
   'ticket',
   'session',
   'browserconnection',
+  'csr',
+  'privatekey',
+  'certificate',
+  'admin_token',
 ]
 
 export function isSensitiveKey(key: string): boolean {
@@ -57,7 +61,7 @@ const MAX_DEPTH = 8
 // ("tokens", "mytokenizer") do not.
 const AUTH_CONNECT_PATH = /(\/auth\/connect\/)[^/?#\s"'<>]+/gi
 
-const KEY_VOCABULARY = 'auth[_-]?token|access[_-]?token|refresh[_-]?token|token|ticket|session|browser[_-]?connection|password|passwd|secret|sdp|ciphertext|authorization|cookie|api[_-]?key'
+const KEY_VOCABULARY = 'auth[_-]?token|access[_-]?token|refresh[_-]?token|admin[_-]?token|token|ticket|session|browser[_-]?connection|password|passwd|secret|sdp|ciphertext|authorization|cookie|api[_-]?key|csr|private[_-]?key|certificate'
 const KEY_START = '(?<![A-Za-z0-9])'
 const KEY_END = '(?![A-Za-z0-9])'
 
