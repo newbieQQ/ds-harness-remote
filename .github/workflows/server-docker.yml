@@ -8,6 +8,7 @@ on:
       - "apps/server/**"
       - "packages/protocol/**"
       - "pnpm-lock.yaml"
+      - ".npmrc"
       - ".github/workflows/server-docker.yml"
   workflow_dispatch:
 

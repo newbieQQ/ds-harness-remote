@@ -1,16 +1,18 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const toPosix = (value: string) => value.replace(/\\/g, '/')
-// The workspace uses pnpm's hoisted linker: apps/server has its own React 19
-// copy while react-dom lives at the repo root next to react-dom's nested React.
-// Pin both packages to a single React 19.2.3 copy so the browser never bundles
-// the root workspace React 18 or two React instances.
-const reactDir = toPosix(path.resolve(root, '../node_modules/react'))
-const reactDomDir = toPosix(path.resolve(root, '../../../node_modules/react-dom'))
+// Resolve from apps/server/package.json so the same React 19.2.3 copy is found
+// in both the full workspace (hoisted root plus app-local override) and the
+// trimmed Docker build where all dependencies are hoisted to /workspace.
+const require = createRequire(new URL('../package.json', import.meta.url))
+const packageDir = (name: string) => toPosix(path.dirname(require.resolve(`${name}/package.json`)))
+const reactDir = packageDir('react')
+const reactDomDir = packageDir('react-dom')
 
 export default defineConfig({
   root,
