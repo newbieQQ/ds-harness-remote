@@ -15,7 +15,7 @@ COPY apps/server/web apps/server/web
 COPY apps/server/tsconfig.json apps/server/tsconfig.json
 RUN pnpm --filter @ds-harness-remote/protocol build \
     && pnpm --filter @ds-harness-remote/server build \
-    && pnpm --filter @ds-harness-remote/server deploy --prod /out
+    && pnpm --config.node-linker=isolated --filter @ds-harness-remote/server deploy --prod /out
 
 # Install the compiled workspace package explicitly: runtime must not depend on
 # a deploy/store snapshot taken before protocol was built. Normalize published
