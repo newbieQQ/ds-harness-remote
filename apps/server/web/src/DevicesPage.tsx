@@ -47,6 +47,8 @@ const TUNNEL_LABELS: Record<string, string> = {
   opencode: 'OpenCode',
 }
 
+const DSH_INSTALL_COMMAND = 'dsh plugin --profile desktop add -w ds-harness-remote'
+
 export function DevicesPage({ account, onSignedOut }: { account: string; onSignedOut: () => void }) {
   const [tab, setTab] = useState<DevicesTab>('devices')
   const [result, setResult] = useState<DeviceList>()
@@ -65,6 +67,7 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [copyState, setCopyState] = useState<CopyStatus>('idle')
+  const [installCopy, setInstallCopy] = useState<CopyStatus>('idle')
   const [tunnelCopy, setTunnelCopy] = useState<{ service: string; target: 'url' | 'command'; status: CopyStatus }>()
   const [openTunnel, setOpenTunnel] = useState<OpenTunnelStatus>()
   const [openTunnelError, setOpenTunnelError] = useState(false)
@@ -73,12 +76,14 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
   const [openTunnelCopy, setOpenTunnelCopy] = useState<{ target: 'service' | 'pair' | 'url'; status: CopyStatus }>()
   const [nowTick, setNowTick] = useState(0)
   const copyTimer = useRef<number | undefined>(undefined)
+  const installCopyTimer = useRef<number | undefined>(undefined)
   const tunnelCopyTimer = useRef<number | undefined>(undefined)
   const openTunnelCopyTimer = useRef<number | undefined>(undefined)
   const toast = useToast()
 
   useEffect(() => () => {
     if (copyTimer.current !== undefined) window.clearTimeout(copyTimer.current)
+    if (installCopyTimer.current !== undefined) window.clearTimeout(installCopyTimer.current)
     if (tunnelCopyTimer.current !== undefined) window.clearTimeout(tunnelCopyTimer.current)
     if (openTunnelCopyTimer.current !== undefined) window.clearTimeout(openTunnelCopyTimer.current)
   }, [])
@@ -170,6 +175,13 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
     setCopyState(ok ? 'copied' : 'error')
     if (copyTimer.current !== undefined) window.clearTimeout(copyTimer.current)
     copyTimer.current = window.setTimeout(() => setCopyState('idle'), 2000)
+  }
+
+  async function copyInstallCommand() {
+    const ok = await copyText(DSH_INSTALL_COMMAND)
+    setInstallCopy(ok ? 'copied' : 'error')
+    if (installCopyTimer.current !== undefined) window.clearTimeout(installCopyTimer.current)
+    installCopyTimer.current = window.setTimeout(() => setInstallCopy('idle'), 2000)
   }
 
   async function copyTunnelValue(tunnel: Tunnel, target: 'url' | 'command', value: string) {
@@ -640,6 +652,53 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
                     ) : (
                       <Text type="body" color="secondary">暂无服务地址</Text>
                     )}
+                  </div>
+                </section>
+
+                <section className="tunnel-panel dsh-guide-panel" aria-label="两步直连（DSH 客户端接入）">
+                  <div className="tunnel-head">
+                    <Text as="span" type="body" weight="semibold" className="tunnel-title">两步直连（DSH 客户端接入）</Text>
+                    <Text as="span" type="body" color="secondary" className="tunnel-hint">
+                      在 DeepSeek Harness 桌面版中安装 Remote 插件，并连接到本服务。
+                    </Text>
+                  </div>
+                  <div className="guide-steps">
+                    <section className="guide-step" aria-labelledby="dsh-guide-install">
+                      <Heading level={3} id="dsh-guide-install" className="guide-step-title">第一步 · 安装插件</Heading>
+                      <p className="pane-copy guide-step-copy">DeepSeek Harness 桌面版已支持 Remote。需要手动安装时，可在官方 dsh 启动器中执行下面的命令。</p>
+                      <div className="install-block">
+                        <div className="install-head">
+                          <Text as="span" type="body" color="secondary" className="field-caption">DSH 命令</Text>
+                          <span
+                            className="copy-feedback"
+                            data-state={installCopy}
+                            role="status"
+                            aria-live="polite"
+                          >
+                            {installCopy === 'copied' ? '已复制' : installCopy === 'error' ? '复制失败' : ''}
+                          </span>
+                        </div>
+                        <div className="install-command">
+                          <Code className="install-command-code">{DSH_INSTALL_COMMAND}</Code>
+                          <IconButton
+                            label={installCopy === 'copied' ? '已复制安装命令' : installCopy === 'error' ? '复制失败，点击重试' : '复制安装命令'}
+                            icon={installCopy === 'copied'
+                              ? <Check size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+                              : <Copy size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />}
+                            variant="ghost"
+                            size="sm"
+                            tooltip={installCopy === 'copied' ? '已复制' : '复制安装命令'}
+                            onClick={() => void copyInstallCommand()}
+                          />
+                        </div>
+                      </div>
+                    </section>
+                    <section className="guide-step guide-step-next" aria-labelledby="dsh-guide-connect">
+                      <Heading level={3} id="dsh-guide-connect" className="guide-step-title">第二步 · 登录接入</Heading>
+                      <p className="pane-copy guide-step-copy">
+                        在 DeepSeek Harness 桌面版中启用 Remote 插件，填入本服务地址 <Code className="guide-inline-code">{tunnelServerOrigin}</Code> 并登录，即可在「设备列表」中查看和管理设备。
+                      </p>
+                    </section>
                   </div>
                 </section>
 
