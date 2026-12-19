@@ -47,19 +47,27 @@ const stateSchema = z.object({
   webSessions: z.record(z.string(), webSessionSchema).optional(),
   // Optional: admin-disabled public tunnel IDs (id -> disabledAt Unix ms). Legacy files default to {}.
   disabledOpenTunnels: z.record(z.string(), z.number()).optional(),
+  // Optional: permanently deleted/revoked OpenTunnel IDs (id -> revokedAt Unix ms). Legacy files default to {}.
+  revokedOpenTunnels: z.record(z.string(), z.number()).optional(),
+  // Optional: custom display names for OpenTunnel IDs (id -> name). Legacy files default to {}.
+  openTunnelNames: z.record(z.string(), z.string()).optional(),
 })
 export type SavedDevice = z.infer<typeof savedDeviceSchema>
 type SavedWebSession = z.infer<typeof webSessionSchema>
 type SavedToken = z.infer<typeof tokenSchema>
-type StoreState = Omit<z.infer<typeof stateSchema>, 'webSessions' | 'disabledOpenTunnels'> & {
+type StoreState = Omit<z.infer<typeof stateSchema>, 'webSessions' | 'disabledOpenTunnels' | 'revokedOpenTunnels' | 'openTunnelNames'> & {
   webSessions: Record<string, SavedWebSession>
   disabledOpenTunnels: Record<string, number>
+  revokedOpenTunnels: Record<string, number>
+  openTunnelNames: Record<string, string>
 }
 type SaveSnapshot = {
   devices?: Record<string, SavedDevice>
   tokens?: Record<string, SavedToken>
   webSessions?: Record<string, SavedWebSession>
   disabledOpenTunnels?: Record<string, number>
+  revokedOpenTunnels?: Record<string, number>
+  openTunnelNames?: Record<string, string>
 }
 export const OPEN_TUNNEL_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
 const MAX_WEB_SESSIONS = 256
@@ -90,8 +98,17 @@ export class Store {
     const salt = previous?.salt ?? secret()
     const verifier = scryptSync(password, salt, 32).toString('hex')
     this.state = previous
-      ? { ...previous, webSessions: previous.webSessions ?? {}, disabledOpenTunnels: previous.disabledOpenTunnels ?? {} }
-      : { version: 1, account, salt, verifier, devices: {}, tokens: {}, webSessions: {}, disabledOpenTunnels: {} }
+      ? {
+          ...previous,
+          webSessions: previous.webSessions ?? {},
+          disabledOpenTunnels: previous.disabledOpenTunnels ?? {},
+          revokedOpenTunnels: previous.revokedOpenTunnels ?? {},
+          openTunnelNames: previous.openTunnelNames ?? {},
+        }
+      : {
+          version: 1, account, salt, verifier, devices: {}, tokens: {}, webSessions: {},
+          disabledOpenTunnels: {}, revokedOpenTunnels: {}, openTunnelNames: {},
+        }
     if (this.state.account !== account) this.state.devices = {}
     if (this.state.account !== account || !equal(this.state.verifier, verifier)) {
       this.state.tokens = {}
@@ -141,6 +158,8 @@ export class Store {
       const tokens = snapshot?.tokens ?? this.state.tokens
       const webSessions = snapshot?.webSessions ?? this.state.webSessions
       const disabledOpenTunnels = snapshot?.disabledOpenTunnels ?? this.state.disabledOpenTunnels
+      const revokedOpenTunnels = snapshot?.revokedOpenTunnels ?? this.state.revokedOpenTunnels
+      const openTunnelNames = snapshot?.openTunnelNames ?? this.state.openTunnelNames
       const header = JSON.stringify({
         version: this.state.version,
         account: this.state.account,
@@ -149,6 +168,8 @@ export class Store {
         devices,
         webSessions,
         disabledOpenTunnels,
+        revokedOpenTunnels,
+        openTunnelNames,
       })
       const tokenKeys = Object.keys(tokens)
       const parts: string[] = [header.slice(0, -1), ',"tokens":{']
@@ -215,6 +236,47 @@ export class Store {
       else candidate[id] = disabledAt
       await this.save({ disabledOpenTunnels: candidate })
       this.state.disabledOpenTunnels = candidate
+    })
+  }
+  isOpenTunnelRevoked(id: string): boolean {
+    return Object.hasOwn(this.state.revokedOpenTunnels, id)
+  }
+  revokedOpenTunnelIds(): Record<string, number> {
+    return { ...this.state.revokedOpenTunnels }
+  }
+  /** Permanently revoke an OpenTunnel ID and clear its disable/name records atomically. */
+  async revokeOpenTunnel(id: string): Promise<void> {
+    if (typeof id !== 'string' || !OPEN_TUNNEL_ID_PATTERN.test(id)) throw new ApiError('INVALID_MESSAGE')
+    await this.enqueue(async () => {
+      const candidateRevoked: Record<string, number> = { ...this.state.revokedOpenTunnels, [id]: Date.now() }
+      const candidateDisabled: Record<string, number> = { ...this.state.disabledOpenTunnels }
+      delete candidateDisabled[id]
+      const candidateNames: Record<string, string> = { ...this.state.openTunnelNames }
+      delete candidateNames[id]
+      await this.save({
+        revokedOpenTunnels: candidateRevoked,
+        disabledOpenTunnels: candidateDisabled,
+        openTunnelNames: candidateNames,
+      })
+      this.state.revokedOpenTunnels = candidateRevoked
+      this.state.disabledOpenTunnels = candidateDisabled
+      this.state.openTunnelNames = candidateNames
+    })
+  }
+  getOpenTunnelName(id: string): string | undefined {
+    if (typeof id !== 'string' || !OPEN_TUNNEL_ID_PATTERN.test(id)) throw new ApiError('INVALID_MESSAGE')
+    return Object.hasOwn(this.state.openTunnelNames, id) ? this.state.openTunnelNames[id] : undefined
+  }
+  /** Persist a trimmed, non-empty custom display name (max 80 characters) for an OpenTunnel ID. */
+  async setOpenTunnelName(id: string, name: string): Promise<void> {
+    if (typeof id !== 'string' || !OPEN_TUNNEL_ID_PATTERN.test(id)) throw new ApiError('INVALID_MESSAGE')
+    if (typeof name !== 'string') throw new ApiError('INVALID_MESSAGE')
+    const trimmed = name.trim()
+    if (!trimmed || trimmed.length > 80) throw new ApiError('INVALID_MESSAGE')
+    await this.enqueue(async () => {
+      const candidate: Record<string, string> = { ...this.state.openTunnelNames, [id]: trimmed }
+      await this.save({ openTunnelNames: candidate })
+      this.state.openTunnelNames = candidate
     })
   }
   async createWebSession(tokenHash: string, expires: number): Promise<void> {

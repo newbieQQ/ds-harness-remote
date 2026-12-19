@@ -387,6 +387,26 @@ export function createRemoteServer(config: Config) {
       const result = await openTunnel.setTunnelDisabled(targetId, openTunnelTunnelMatch[2] === 'disable')
       json(res, 200, result); return
     }
+    const openTunnelRenameMatch = new RegExp(`^/api/v1/account/opentunnel/tunnels/([^/]+)/name$`).exec(path)
+    if (method === 'POST' && openTunnelRenameMatch) {
+      accountAuth(req)
+      if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
+      const targetId = openTunnelRenameMatch[1]!
+      if (!OPEN_TUNNEL_ID_PATTERN.test(targetId)) throw new ApiError('INVALID_MESSAGE')
+      if (store.isOpenTunnelRevoked(targetId)) throw new ApiError('DEVICE_REVOKED', 403)
+      const { name } = z.object({ name: z.string().trim().min(1).max(80) }).strict().parse(await body(req))
+      await store.setOpenTunnelName(targetId, name)
+      json(res, 200, { id: targetId, name }); return
+    }
+    const openTunnelRevokeMatch = new RegExp(`^/api/v1/account/opentunnel/tunnels/([^/]+)$`).exec(path)
+    if (method === 'DELETE' && openTunnelRevokeMatch) {
+      accountAuth(req)
+      if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
+      const targetId = openTunnelRevokeMatch[1]!
+      if (!OPEN_TUNNEL_ID_PATTERN.test(targetId)) throw new ApiError('INVALID_MESSAGE')
+      await openTunnel.revokeTunnel(targetId)
+      json(res, 200, { status: 'revoked', id: targetId }); return
+    }
     const accountDeviceMatch = /^\/api\/v1\/account\/devices\/([^/]+)$/.exec(path)
     if (method === 'PATCH' && accountDeviceMatch) {
       const targetId = accountDeviceMatch[1]!

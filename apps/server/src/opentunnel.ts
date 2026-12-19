@@ -2,7 +2,7 @@ import { request as httpRequest, STATUS_CODES, type IncomingHttpHeaders, type In
 import type { Duplex } from 'node:stream'
 import { WebSocket, WebSocketServer, type ClientOptions } from 'ws'
 import type { Logger } from './logger.js'
-import { OPEN_TUNNEL_ID_PATTERN, type Store } from './store.js'
+import { ApiError, OPEN_TUNNEL_ID_PATTERN, type Store } from './store.js'
 import {
   forwardHttpRequestHeaders,
   forwardResponseHeaders,
@@ -67,6 +67,8 @@ export interface OpenTunnelTunnelView {
   disabled: boolean
   disabledAt: number | null
   activeBridges: number
+  name: string | null
+  online: boolean
 }
 
 export interface OpenTunnelStatus {
@@ -347,11 +349,13 @@ function parseStats(raw: unknown): OpenTunnelStats | undefined {
   return stats
 }
 
-function sanitizeExportRecords(raw: unknown): Array<Omit<OpenTunnelTunnelView, 'disabled' | 'disabledAt' | 'activeBridges'>> {
+type SanitizedExportRecord = Omit<OpenTunnelTunnelView, 'disabled' | 'disabledAt' | 'activeBridges' | 'name' | 'online'>
+
+function sanitizeExportRecords(raw: unknown): SanitizedExportRecord[] {
   if (raw === null || typeof raw !== 'object') return []
   const records = (raw as { records?: unknown }).records
   if (!Array.isArray(records)) return []
-  const result: Array<Omit<OpenTunnelTunnelView, 'disabled' | 'disabledAt' | 'activeBridges'>> = []
+  const result: SanitizedExportRecord[] = []
   for (const entry of records) {
     if (entry === null || typeof entry !== 'object') continue
     const record = (entry as { record?: unknown }).record
@@ -504,6 +508,11 @@ export class OpenTunnelGate {
         return
       }
       const tunnelId = tunnelIdFromPathSegments(segments)
+      if (tunnelId !== undefined && this.store.isOpenTunnelRevoked(tunnelId)) {
+        this.logger.info('open_tunnel_tunnel_blocked', { tunnelId: OPEN_TUNNEL_ID_PATTERN.test(tunnelId) ? tunnelId : 'invalid', reason: 'revoked' })
+        writeErrorJson(res, 403, 'TUNNEL_REVOKED', 'This tunnel has been revoked')
+        return
+      }
       if (tunnelId !== undefined && this.store.isOpenTunnelDisabled(tunnelId)) {
         this.logger.info('open_tunnel_tunnel_blocked', { tunnelId: OPEN_TUNNEL_ID_PATTERN.test(tunnelId) ? tunnelId : 'invalid' })
         writeErrorJson(res, 403, 'TUNNEL_DISABLED', 'This tunnel has been disabled')
@@ -675,6 +684,11 @@ export class OpenTunnelGate {
       rejectUpgrade(socket, 405, 'METHOD_NOT_ALLOWED', 'Expected GET upgrade')
       return
     }
+    if (this.store.isOpenTunnelRevoked(id)) {
+      this.logger.info('open_tunnel_tunnel_blocked', { tunnelId: OPEN_TUNNEL_ID_PATTERN.test(id) ? id : 'invalid', kind: 'websocket', reason: 'revoked' })
+      rejectUpgrade(socket, 403, 'TUNNEL_REVOKED', 'This tunnel has been revoked')
+      return
+    }
     if (this.store.isOpenTunnelDisabled(id)) {
       this.logger.info('open_tunnel_tunnel_blocked', { tunnelId: OPEN_TUNNEL_ID_PATTERN.test(id) ? id : 'invalid', kind: 'websocket' })
       rejectUpgrade(socket, 403, 'TUNNEL_DISABLED', 'This tunnel has been disabled')
@@ -752,6 +766,10 @@ export class OpenTunnelGate {
         fail(503, 'SERVICE_UNAVAILABLE', 'OpenTunnel gateway is shutting down')
         return
       }
+      if (this.store.isOpenTunnelRevoked(id)) {
+        fail(403, 'TUNNEL_REVOKED', 'This tunnel has been revoked')
+        return
+      }
       if (this.store.isOpenTunnelDisabled(id)) {
         fail(403, 'TUNNEL_DISABLED', 'This tunnel has been disabled')
         return
@@ -762,7 +780,7 @@ export class OpenTunnelGate {
       this.upgradeProtocols.set(req, selected ?? false)
       try {
         this.clientWss.handleUpgrade(req, socket, head, clientWs => {
-          if (this.closed || this.store.isOpenTunnelDisabled(id)) {
+          if (this.closed || this.store.isOpenTunnelRevoked(id) || this.store.isOpenTunnelDisabled(id)) {
             try { clientWs.terminate() } catch { /* ignore */ }
             try { upstream.terminate() } catch { /* ignore */ }
             return
@@ -908,6 +926,7 @@ export class OpenTunnelGate {
 
   async setTunnelDisabled(id: string, disabled: boolean): Promise<{ id: string; disabled: boolean; disabledAt: number | null; activeBridges: number }> {
     if (!OPEN_TUNNEL_ID_PATTERN.test(id)) throw new Error('Invalid tunnel ID.')
+    if (this.store.isOpenTunnelRevoked(id)) throw new ApiError('TUNNEL_REVOKED', 403)
     if (!disabled) {
       await this.store.setOpenTunnelDisabled(id, null)
       const activeBridges = this.activeBridgeCount(id)
@@ -919,6 +938,14 @@ export class OpenTunnelGate {
     const kicked = this.closeBridgesForTunnel(id)
     this.logger.info('open_tunnel_disabled', { tunnelId: id, kickedBridges: kicked })
     return { id, disabled: true, disabledAt, activeBridges: 0 }
+  }
+
+  /** Permanently revoke a tunnel ID and immediately close its active proxy WebSocket bridges. */
+  async revokeTunnel(id: string): Promise<void> {
+    if (!OPEN_TUNNEL_ID_PATTERN.test(id)) throw new Error('Invalid tunnel ID.')
+    await this.store.revokeOpenTunnel(id)
+    const kicked = this.closeBridgesForTunnel(id)
+    this.logger.info('open_tunnel_revoked', { tunnelId: id, kickedBridges: kicked })
   }
 
   private closeBridgesForTunnel(id: string): number {
@@ -981,19 +1008,25 @@ export class OpenTunnelGate {
 
   private mergedTunnels(exportRaw: unknown): OpenTunnelTunnelView[] {
     const disabled = this.store.disabledOpenTunnelIds()
+    const revoked = this.store.revokedOpenTunnelIds()
     const merged = new Map<string, OpenTunnelTunnelView>()
     for (const record of sanitizeExportRecords(exportRaw)) {
+      if (Object.hasOwn(revoked, record.id)) continue
       const isDisabled = Object.hasOwn(disabled, record.id)
+      const activeBridges = isDisabled ? 0 : this.activeBridgeCount(record.id)
+      const online = !isDisabled && (activeBridges > 0 || record.status === 'online')
       merged.set(record.id, {
         ...record,
         status: isDisabled ? 'disabled' : record.status,
         disabled: isDisabled,
         disabledAt: isDisabled ? disabled[record.id]! : null,
-        activeBridges: isDisabled ? 0 : this.activeBridgeCount(record.id),
+        activeBridges,
+        name: this.store.getOpenTunnelName(record.id) ?? null,
+        online,
       })
     }
     for (const [id, disabledAt] of Object.entries(disabled)) {
-      if (merged.has(id)) continue
+      if (merged.has(id) || Object.hasOwn(revoked, id)) continue
       merged.set(id, {
         id,
         hostname: null,
@@ -1003,6 +1036,8 @@ export class OpenTunnelGate {
         disabled: true,
         disabledAt,
         activeBridges: 0,
+        name: this.store.getOpenTunnelName(id) ?? null,
+        online: false,
       })
     }
     return [...merged.values()].sort((left, right) => {

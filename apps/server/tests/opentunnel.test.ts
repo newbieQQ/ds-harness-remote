@@ -1,5 +1,5 @@
 import { createHash, createHmac } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -129,9 +129,9 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-async function start(upstreamPort: number) {
-  const dir = mkdtempSync(join(tmpdir(), 'open-tunnel-'))
-  dirs.push(dir)
+async function start(upstreamPort: number, existingDir?: string) {
+  const dir = existingDir ?? mkdtempSync(join(tmpdir(), 'open-tunnel-'))
+  if (!existingDir) dirs.push(dir)
   const app = createRemoteServer({
     account: ACCOUNT,
     password: PASS,
@@ -218,7 +218,9 @@ describe('OpenTunnel gateway', () => {
       expect(status.body).toContain('tunnel123456')
       const parsed = JSON.parse(status.body)
       expect(parsed.stats).toMatchObject({ available: true, tunnels: 1, tunnelConnections: 2 })
-      expect(parsed.tunnels[0]).toMatchObject({ id: 'tunnel123456', certExpiresAt: '2027-03-19T00:00:00.000Z', disabled: false })
+      expect(parsed.tunnels[0]).toMatchObject({
+        id: 'tunnel123456', certExpiresAt: '2027-03-19T00:00:00.000Z', disabled: false, name: null, online: false,
+      })
 
       const proxy = await request(port, '/api/tunnel/tunnel123456', { ...headers, headers: { ...headers, cookie: 'dsh_session=leak; oc=1' } })
       expect(proxy.status).toBe(200)
@@ -257,6 +259,10 @@ describe('OpenTunnel gateway', () => {
       await vi.waitFor(() => expect(upstream.wsHeaders).toHaveLength(1))
       expect(upstream.wsHeaders[0]!.headers.cookie).toBe('oc=1')
       expect(upstream.wsHeaders[0]!.headers['cf-connecting-ip']).toBe('127.0.0.1')
+      const liveStatus = await request(port, '/api/v1/account/opentunnel', {
+        host: `${PUBLIC_HOST}:8080`, headers: { origin: `http://${PUBLIC_HOST}:8080`, cookie },
+      })
+      expect(JSON.parse(liveStatus.body).tunnels[0]).toMatchObject({ online: true, activeBridges: 1 })
       const closed = once(open, 'close')
       const disabled = await request(port, '/api/v1/account/opentunnel/tunnels/tunnel123456/disable', {
         host: `${PUBLIC_HOST}:8080`, method: 'POST',
@@ -271,6 +277,132 @@ describe('OpenTunnel gateway', () => {
         headers: { 'content-type': 'application/json', origin: `http://${PUBLIC_HOST}:8080`, cookie }, body: '{}',
       })
       expect(JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8')).disabledOpenTunnels).toEqual({})
+    } finally { await upstream.close() }
+  })
+
+  it('renames an OpenTunnel device and validates names', async () => {
+    const upstream = await startUpstream()
+    try {
+      const { port, headers, cookie, dir } = await start(upstream.port)
+      const accountHeaders = {
+        host: `${PUBLIC_HOST}:8080`,
+        headers: { 'content-type': 'application/json', origin: `http://${PUBLIC_HOST}:8080`, cookie },
+      }
+      const renamed = await request(port, '/api/v1/account/opentunnel/tunnels/tunnel123456/name', {
+        ...accountHeaders, method: 'POST', body: JSON.stringify({ name: '  Desk Mac  ' }),
+      })
+      expect(renamed.status).toBe(200)
+      expect(JSON.parse(renamed.body)).toEqual({ id: 'tunnel123456', name: 'Desk Mac' })
+      const status = await request(port, '/api/v1/account/opentunnel', {
+        host: `${PUBLIC_HOST}:8080`, headers: { origin: `http://${PUBLIC_HOST}:8080`, cookie },
+      })
+      expect(JSON.parse(status.body).tunnels[0]).toMatchObject({ id: 'tunnel123456', name: 'Desk Mac' })
+      const state = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
+      expect(state.openTunnelNames.tunnel123456).toBe('Desk Mac')
+
+      for (const body of [
+        JSON.stringify({ name: '   ' }),
+        JSON.stringify({ name: 'x'.repeat(81) }),
+        JSON.stringify({ name: 123 }),
+        JSON.stringify({ name: 'ok', extra: true }),
+      ]) {
+        const invalid = await request(port, '/api/v1/account/opentunnel/tunnels/tunnel123456/name', {
+          ...accountHeaders, method: 'POST', body,
+        })
+        expect(invalid.status, body).toBe(400)
+      }
+      expect((await request(port, '/api/v1/account/opentunnel/tunnels/bad_id/name', {
+        ...accountHeaders, method: 'POST', body: JSON.stringify({ name: 'ok' }),
+      })).status).toBe(400)
+
+      const revoked = await request(port, '/api/v1/account/opentunnel/tunnels/tunnel123456', {
+        host: `${PUBLIC_HOST}:8080`, method: 'DELETE',
+        headers: { origin: `http://${PUBLIC_HOST}:8080`, cookie },
+      })
+      expect(revoked.status).toBe(200)
+      const renameRevoked = await request(port, '/api/v1/account/opentunnel/tunnels/tunnel123456/name', {
+        ...accountHeaders, method: 'POST', body: JSON.stringify({ name: 'Late Name' }),
+      })
+      expect(renameRevoked.status).toBe(403)
+      expect(JSON.parse(renameRevoked.body).error.code).toBe('DEVICE_REVOKED')
+      expect((await request(port, '/api/tunnel/tunnel123456', { ...headers })).status).toBe(403)
+    } finally { await upstream.close() }
+  })
+
+  it('permanently revokes a tunnel: kicks bridges, blocks HTTP/WS, hides it and persists across restart', async () => {
+    const upstream = await startUpstream()
+    try {
+      const { port, headers, cookie, dir } = await start(upstream.port)
+      const open = new WebSocket(`ws://127.0.0.1:${port}/api/tunnel/tunnel123456/connect`, ['opentunnel'], { headers: { host: HOST, origin: 'http://ot.example.test' } })
+      await once(open, 'open')
+      await vi.waitFor(() => expect(upstream.wsHeaders).toHaveLength(1))
+      const closed = once(open, 'close')
+      const revoked = await request(port, '/api/v1/account/opentunnel/tunnels/tunnel123456', {
+        host: `${PUBLIC_HOST}:8080`, method: 'DELETE',
+        headers: { origin: `http://${PUBLIC_HOST}:8080`, cookie },
+      })
+      expect(revoked.status).toBe(200)
+      expect(JSON.parse(revoked.body)).toEqual({ status: 'revoked', id: 'tunnel123456' })
+      await closed
+
+      const blockedHttp = await request(port, '/api/tunnel/tunnel123456/certificate', { ...headers })
+      expect(blockedHttp.status).toBe(403)
+      expect(JSON.parse(blockedHttp.body).error.code).toBe('TUNNEL_REVOKED')
+      const blockedHttpConnect = await request(port, '/api/tunnel/tunnel123456/connect', { ...headers })
+      expect(blockedHttpConnect.status).toBe(403)
+      expect(JSON.parse(blockedHttpConnect.body).error.code).toBe('TUNNEL_REVOKED')
+      await new Promise<void>((resolve, reject) => {
+        const blockedWs = new WebSocket(`ws://127.0.0.1:${port}/api/tunnel/tunnel123456/connect`, ['opentunnel'], {
+          headers: { host: HOST, origin: 'http://ot.example.test' },
+        })
+        blockedWs.once('open', () => { blockedWs.terminate(); reject(new Error('revoked tunnel upgraded')) })
+        blockedWs.once('error', () => resolve())
+      })
+
+      const status = await request(port, '/api/v1/account/opentunnel', {
+        host: `${PUBLIC_HOST}:8080`, headers: { origin: `http://${PUBLIC_HOST}:8080`, cookie },
+      })
+      expect(JSON.parse(status.body).tunnels).toEqual([])
+      const enable = await request(port, '/api/v1/account/opentunnel/tunnels/tunnel123456/enable', {
+        host: `${PUBLIC_HOST}:8080`, method: 'POST',
+        headers: { 'content-type': 'application/json', origin: `http://${PUBLIC_HOST}:8080`, cookie }, body: '{}',
+      })
+      expect(enable.status).toBe(403)
+      const saved = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'))
+      expect(saved.revokedOpenTunnels.tunnel123456).toBeTypeOf('number')
+      expect(saved.openTunnelNames.tunnel123456).toBeUndefined()
+
+      const restarted = await start(upstream.port, dir)
+      const restartedStatus = await request(restarted.port, '/api/v1/account/opentunnel', {
+        host: `${PUBLIC_HOST}:8080`, headers: { origin: `http://${PUBLIC_HOST}:8080`, cookie: restarted.cookie },
+      })
+      expect(JSON.parse(restartedStatus.body).tunnels).toEqual([])
+      const restartedBlocked = await request(restarted.port, '/api/tunnel/tunnel123456', { ...restarted.headers })
+      expect(restartedBlocked.status).toBe(403)
+      expect(JSON.parse(restartedBlocked.body).error.code).toBe('TUNNEL_REVOKED')
+    } finally { await upstream.close() }
+  })
+
+  it('loads legacy state without revokedOpenTunnels or openTunnelNames', async () => {
+    const upstream = await startUpstream()
+    try {
+      const first = await start(upstream.port)
+      await first.app.close()
+      const file = join(first.dir, 'state.json')
+      const legacy = JSON.parse(readFileSync(file, 'utf8'))
+      delete legacy.revokedOpenTunnels
+      delete legacy.openTunnelNames
+      writeFileSync(file, JSON.stringify(legacy))
+      const second = await start(upstream.port, first.dir)
+      const status = await request(second.port, '/api/v1/account/opentunnel', {
+        host: `${PUBLIC_HOST}:8080`, headers: { origin: `http://${PUBLIC_HOST}:8080`, cookie: second.cookie },
+      })
+      expect(status.status).toBe(200)
+      expect(JSON.parse(status.body).tunnels[0]).toMatchObject({ id: 'tunnel123456', name: null })
+      expect((await request(second.port, '/api/tunnel/tunnel123456', { ...second.headers })).status).toBe(200)
+      const migrated = JSON.parse(readFileSync(file, 'utf8'))
+      expect(migrated.revokedOpenTunnels).toEqual({})
+      expect(migrated.openTunnelNames).toEqual({})
     } finally { await upstream.close() }
   })
 

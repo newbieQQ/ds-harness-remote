@@ -133,16 +133,23 @@ body {
  * ------------------------------------------------------------------------ */
 
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   flex: 0 0 auto;
   background-color: var(--color-background-surface);
+  background-color: color-mix(in srgb, var(--color-background-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--color-border);
 }
 
 .topbar-inner {
-  width: min(var(--app-content-width), 100%);
+  width: 100%;
+  max-width: none;
   min-height: var(--app-topbar-height);
-  margin: 0 auto;
-  padding: 0 var(--app-gutter);
+  margin: 0;
+  padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -191,6 +198,17 @@ body {
   display: flex;
   align-items: center;
   gap: var(--spacing-1);
+  min-width: 0;
+}
+
+.topbar-session-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-width: 0;
+  margin-left: var(--spacing-1);
+  padding-left: var(--spacing-2);
+  border-left: 1px solid var(--color-border);
 }
 
 .github-link {
@@ -513,6 +531,36 @@ body {
 .devices-page {
   width: min(var(--app-content-width), 100%);
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-4);
+}
+
+.devices-tabs [role='tab'][aria-selected='true'],
+.devices-tabs [role='tab'][aria-selected='true'] span:not(.astryx-tab-indicator) {
+  color: var(--color-text-accent);
+}
+
+.devices-tabs .astryx-tab-indicator {
+  background-color: var(--color-text-accent);
+}
+
+.devices-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: var(--spacing-1);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.devices-tab-panel {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-4);
@@ -908,9 +956,23 @@ body {
   min-width: 0;
 }
 
+.device-name-block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .device-name {
   overflow-wrap: anywhere;
   line-height: 1.45;
+}
+
+.device-name-sub {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .status-cell {
@@ -986,9 +1048,21 @@ body {
   }
 }
 
+@media (max-width: 720px) {
+  .topbar:has(.topbar-session-actions) .brand-copy,
+  .topbar:has(.topbar-session-actions) .github-link-text {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .brand-sub {
     display: none;
+  }
+
+  .topbar-inner {
+    padding: 0 16px;
+    gap: var(--spacing-2);
   }
 
   .entry-card-inner {
@@ -1007,6 +1081,17 @@ body {
     flex: 1 1 100%;
     justify-content: flex-start;
     flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar-action-label {
+    display: none;
+  }
+
+  .topbar-session-actions {
+    margin-left: 0;
+    padding-left: var(--spacing-1);
   }
 }
 

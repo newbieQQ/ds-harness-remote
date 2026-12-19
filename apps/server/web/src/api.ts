@@ -21,6 +21,7 @@ export interface OpenTunnelStats {
 export interface OpenTunnelTunnel {
   id: string; hostname: string | null; status: string; createdAt: string | null;
   certExpiresAt: string | null; disabled: boolean; disabledAt: number | null; activeBridges: number;
+  name?: string | null; online?: boolean;
 }
 export interface OpenTunnelStatus {
   enabled: boolean; host: string | null; publicUrl: string | null; configured: boolean;
@@ -42,7 +43,7 @@ export async function api<T>(path: string, body?: unknown, method?: 'GET' | 'POS
   } catch { throw new RequestError('连接失败，请重试。', 0) }
   const data = await response.json()
   if (!response.ok) {
-    const messages: Record<string, string> = { AUTH_INVALID: '账号或密码错误，请重试。', ACCOUNT_AUTH_REQUIRED: '登录已过期，请重新登录。', RATE_LIMITED: '请求频繁，请稍后重试。', DEVICE_NOT_FOUND: '设备不存在，请刷新后重试。', DEVICE_REVOKED: '该设备已被撤销，请重新登录。', OPENTUNNEL_DISABLED: 'OpenTunnel 网关尚未启用。', TUNNEL_DISABLED: '该隧道已禁用。' }
+    const messages: Record<string, string> = { AUTH_INVALID: '账号或密码错误，请重试。', ACCOUNT_AUTH_REQUIRED: '登录已过期，请重新登录。', RATE_LIMITED: '请求频繁，请稍后重试。', DEVICE_NOT_FOUND: '设备不存在，请刷新后重试。', DEVICE_REVOKED: '该设备已被撤销，请重新登录。', OPENTUNNEL_DISABLED: 'OpenTunnel 网关尚未启用。', TUNNEL_DISABLED: '该隧道已禁用。', TUNNEL_REVOKED: '该 OpenCode 设备已永久删除，需重新开放注册后才能再次连接。' }
     throw new RequestError(messages[data.error?.code] ?? '请求失败，请稍后重试。', response.status)
   }
   return data as T

@@ -19,7 +19,7 @@ function GitHubMark() {
   )
 }
 
-export function TopBar({ children }: { children?: ReactNode }) {
+export function TopBar({ children, actions }: { children?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -42,7 +42,7 @@ export function TopBar({ children }: { children?: ReactNode }) {
             <span className="github-link-text">GitHub</span>
           </a>
           <ThemeToggle />
-          {children}
+          {actions ?? children}
         </div>
       </div>
     </header>
