@@ -9,7 +9,6 @@ WORKDIR /src
 ADD https://github.com/anomalyco/opentunnel/archive/${OPENTUNNEL_COMMIT}.tar.gz /tmp/opentunnel.tar.gz
 RUN tar -xzf /tmp/opentunnel.tar.gz -C /src --strip-components=1 && rm /tmp/opentunnel.tar.gz
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
     cargo build --release --locked -p opentunnel-server
 
 FROM debian:bookworm-slim AS runtime
