@@ -120,6 +120,68 @@ describe('DNSPod exec hook', () => {
     }
   })
 
+  it('treats ResourceNotFound.NoDataOfRecord from DescribeRecordList as an empty record list', async () => {
+    const calls: Array<{ action: string; body: any }> = []
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', chunk => chunks.push(chunk))
+      req.on('end', () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        const action = String(req.headers['x-tc-action'] ?? '')
+        calls.push({ action, body })
+        res.setHeader('content-type', 'application/json')
+        if (action === 'DescribeRecordList') {
+          res.end(JSON.stringify({
+            Response: {
+              Error: {
+                Code: 'ResourceNotFound.NoDataOfRecord',
+                Message: 'no records found',
+              },
+              RequestId: 'req',
+            },
+          }))
+          return
+        }
+        if (action === 'CreateRecord') {
+          res.end(JSON.stringify({ Response: { RecordId: 1, RequestId: 'req' } }))
+          return
+        }
+        res.end(JSON.stringify({ Response: { RequestId: 'req' } }))
+      })
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const env = { DNSPOD_API_ENDPOINT: `http://127.0.0.1:${port}` }
+    try {
+      const fqdn = `_acme-challenge.new-sub.${DOMAIN}`
+      const value = 'challenge-token_456'
+      const created = await runHook(['create', fqdn, value], env)
+      expect(created.status, created.stderr).toBe(0)
+      expect(created.stdout).not.toContain(SECRET_KEY)
+      expect(created.stderr).not.toContain(SECRET_KEY)
+      expect(calls.filter(call => call.action === 'DescribeRecordList')).toHaveLength(1)
+      expect(calls.filter(call => call.action === 'CreateRecord')).toHaveLength(1)
+      expect(calls.find(call => call.action === 'CreateRecord')!.body).toMatchObject({
+        Domain: DOMAIN,
+        SubDomain: '_acme-challenge.new-sub',
+        RecordType: 'TXT',
+        Value: value,
+      })
+
+      const deleted = await runHook(['delete', fqdn, value], env)
+      expect(deleted.status, deleted.stderr).toBe(0)
+      expect(calls.filter(call => call.action === 'DescribeRecordList')).toHaveLength(2)
+      expect(calls.filter(call => call.action === 'DeleteRecord')).toHaveLength(0)
+
+      const deletedAgain = await runHook(['delete', fqdn, value], env)
+      expect(deletedAgain.status, deletedAgain.stderr).toBe(0)
+      expect(calls.filter(call => call.action === 'DeleteRecord')).toHaveLength(0)
+    } finally {
+      server.closeAllConnections()
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  })
+
   it('uses deterministic TC3-HMAC-SHA256 signing', () => {
     const payload = '{"Domain":"example.com"}'
     const result = spawnSync(python, ['-c', `

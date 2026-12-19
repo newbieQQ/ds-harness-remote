@@ -193,7 +193,11 @@ def _post(
         raise ApiError("DNSPod response missing Response")
     error = response.get("Error")
     if isinstance(error, dict):
-        code = str(error.get("Code", "Error"))[:64]
+        raw_code = str(error.get("Code", "Error"))
+        if action == "DescribeRecordList" and raw_code == "ResourceNotFound.NoDataOfRecord":
+            # Tencent Cloud returns this error code when a subdomain has no records yet.
+            return {"RecordList": []}
+        code = raw_code[:64]
         message = str(error.get("Message", ""))[:200]
         raise ApiError(f"DNSPod {action} error {code}: {message}")
     return response
