@@ -120,6 +120,10 @@ const openTunnelRegistrationSchema = z.object({
   durationMinutes: z.number().int().min(1).max(60).optional(),
   maxRegistrations: z.number().int().min(1).max(10).optional(),
 }).strict()
+const hostManageDeviceRenameSchema = z.object({
+  name: z.string().trim().min(1)
+    .refine(value => Buffer.byteLength(value) <= MAX_DEVICE_NAME_LENGTH),
+}).strict()
 const SESSION_TTL_MS = 8 * 3600_000
 const REMEMBER_DEVICE_TTL_MS = 30 * 86400_000
 const MAX_ACCOUNT_SESSIONS = 256
@@ -441,6 +445,36 @@ export function createRemoteServer(config: Config) {
     if (!req.headers.authorization?.startsWith('Bearer ')) throw new ApiError('AUTH_REQUIRED', 401)
     return store.authenticate(req.headers.authorization.slice(7))
   }
+  /**
+   * Dual-identity management auth for `/api/v1/host/manage/*`:
+   * - a valid web login session (Cookie, or session token in Authorization);
+   * - a standard account-password desktop Host access token (`Bearer`):
+   *   `accountKind === 'standard'`, `role === 'host'`, not pairing-restricted
+   *   and not `inboundOnly`.
+   * Any invalid/expired/revoked/missing device credential collapses to 401
+   * `UNAUTHORIZED`; non-Host or paired/restricted devices are denied 403
+   * `WEB_ACCESS_DENIED` (fail-closed).
+   */
+  function hostManageAuth(req: IncomingMessage): { kind: 'session' } | { kind: 'host'; device: ReturnType<Store['authenticate']> } {
+    if (hasAccountSession(req)) return { kind: 'session' }
+    const authorization = req.headers.authorization
+    if (!authorization?.startsWith('Bearer ')) throw new ApiError('UNAUTHORIZED', 401)
+    let device: ReturnType<Store['authenticate']>
+    try {
+      device = store.authenticate(authorization.slice(7))
+    } catch {
+      throw new ApiError('UNAUTHORIZED', 401)
+    }
+    if (
+      device.accountKind !== 'standard'
+      || device.descriptor.role !== 'host'
+      || device.pairingRestricted === true
+      || device.inboundOnly === true
+    ) {
+      throw new ApiError('WEB_ACCESS_DENIED', 403)
+    }
+    return { kind: 'host', device }
+  }
   function cookie(value: string, age: number): string { return `dsh_session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${url.protocol === 'https:' ? '; Secure' : ''}` }
   const profile = () => ({ account: store.account, profile: { displayName: store.account }, isAdmin: false })
   let tunnel: ReverseTunnelGateway | undefined
@@ -534,6 +568,40 @@ export function createRemoteServer(config: Config) {
       lastSeenAt: d.lastSeenAt,
       ...(attentionDigest !== undefined ? { attentionDigest } : {}),
     }
+  }
+  /** Shared management handlers used by `/account/*` (web) and `/host/manage/*` (web or standard desktop Host). */
+  function sendAccountDevices(res: ServerResponse): void {
+    json(res, 200, { items: store.list().map(descriptor), serverUrl: url.origin, transport: 'webrtc' })
+  }
+  async function sendAccountTunnels(res: ServerResponse): Promise<void> {
+    json(res, 200, { items: tunnel ? tunnel.status() : disabledTunnelStatus() })
+  }
+  async function sendOpenTunnelStatus(res: ServerResponse): Promise<void> {
+    json(res, 200, openTunnel ? await openTunnel.status() : disabledOpenTunnelStatus())
+  }
+  async function updateOpenTunnelRegistration(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
+    const payload = openTunnelRegistrationSchema.parse(await body(req))
+    json(res, 200, { registration: openTunnel.setRegistration(payload) })
+  }
+  async function updateOpenTunnelTunnelDisabled(req: IncomingMessage, res: ServerResponse, targetId: string, disabled: boolean): Promise<void> {
+    if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
+    if (!OPEN_TUNNEL_ID_PATTERN.test(targetId)) throw new ApiError('INVALID_MESSAGE')
+    json(res, 200, await openTunnel.setTunnelDisabled(targetId, disabled))
+  }
+  async function renameOpenTunnelTunnel(req: IncomingMessage, res: ServerResponse, targetId: string): Promise<void> {
+    if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
+    if (!OPEN_TUNNEL_ID_PATTERN.test(targetId)) throw new ApiError('INVALID_MESSAGE')
+    if (store.isOpenTunnelRevoked(targetId)) throw new ApiError('DEVICE_REVOKED', 403)
+    const { name } = z.object({ name: z.string().trim().min(1).max(80) }).strict().parse(await body(req))
+    await store.setOpenTunnelName(targetId, name)
+    json(res, 200, { id: targetId, name })
+  }
+  async function revokeOpenTunnelTunnel(req: IncomingMessage, res: ServerResponse, targetId: string): Promise<void> {
+    if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
+    if (!OPEN_TUNNEL_ID_PATTERN.test(targetId)) throw new ApiError('INVALID_MESSAGE')
+    await openTunnel.revokeTunnel(targetId)
+    json(res, 200, { status: 'revoked', id: targetId })
   }
   async function route(req: IncomingMessage, res: ServerResponse) {
     const requestUrl = new URL(req.url ?? '/', url)
@@ -673,56 +741,37 @@ export function createRemoteServer(config: Config) {
     }
     if (method === 'GET' && path === '/api/v1/auth/me') { accountAuth(req); json(res, 200, profile()); return }
     if (method === 'POST' && path === '/api/v1/auth/logout') {
+      // Session-only endpoint: never treat a device Bearer as an account session.
+      if (req.headers.authorization !== undefined && !hasAccountSession(req)) throw new ApiError('ACCOUNT_AUTH_REQUIRED', 401)
       const key = hash(token(req))
       sessions.delete(key)
       await store.deleteWebSession(key)
       res.setHeader('Set-Cookie', cookie('', 0)); json(res, 200, { status: 'ok' }); return
     }
     if (method === 'GET' && path === '/api/v1/account/devices') {
-      accountAuth(req); json(res, 200, { items: store.list().map(descriptor), serverUrl: url.origin, transport: 'webrtc' }); return
+      accountAuth(req); sendAccountDevices(res); return
     }
     if (method === 'GET' && path === '/api/v1/account/tunnels') {
-      accountAuth(req)
-      json(res, 200, { items: tunnel ? tunnel.status() : disabledTunnelStatus() }); return
+      accountAuth(req); await sendAccountTunnels(res); return
     }
     if (method === 'GET' && path === '/api/v1/account/opentunnel') {
-      accountAuth(req)
-      json(res, 200, openTunnel ? await openTunnel.status() : disabledOpenTunnelStatus()); return
+      accountAuth(req); await sendOpenTunnelStatus(res); return
     }
     if (method === 'POST' && path === '/api/v1/account/opentunnel/registration') {
-      accountAuth(req)
-      if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
-      const payload = openTunnelRegistrationSchema.parse(await body(req))
-      json(res, 200, { registration: openTunnel.setRegistration(payload) }); return
+      accountAuth(req); await updateOpenTunnelRegistration(req, res); return
     }
     const openTunnelTunnelMatch = new RegExp(`^/api/v1/account/opentunnel/tunnels/([^/]+)/(disable|enable)$`).exec(path)
     if (method === 'POST' && openTunnelTunnelMatch) {
       accountAuth(req)
-      if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
-      const targetId = openTunnelTunnelMatch[1]!
-      if (!OPEN_TUNNEL_ID_PATTERN.test(targetId)) throw new ApiError('INVALID_MESSAGE')
-      const result = await openTunnel.setTunnelDisabled(targetId, openTunnelTunnelMatch[2] === 'disable')
-      json(res, 200, result); return
+      await updateOpenTunnelTunnelDisabled(req, res, openTunnelTunnelMatch[1]!, openTunnelTunnelMatch[2] === 'disable'); return
     }
     const openTunnelRenameMatch = new RegExp(`^/api/v1/account/opentunnel/tunnels/([^/]+)/name$`).exec(path)
     if (method === 'POST' && openTunnelRenameMatch) {
-      accountAuth(req)
-      if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
-      const targetId = openTunnelRenameMatch[1]!
-      if (!OPEN_TUNNEL_ID_PATTERN.test(targetId)) throw new ApiError('INVALID_MESSAGE')
-      if (store.isOpenTunnelRevoked(targetId)) throw new ApiError('DEVICE_REVOKED', 403)
-      const { name } = z.object({ name: z.string().trim().min(1).max(80) }).strict().parse(await body(req))
-      await store.setOpenTunnelName(targetId, name)
-      json(res, 200, { id: targetId, name }); return
+      accountAuth(req); await renameOpenTunnelTunnel(req, res, openTunnelRenameMatch[1]!); return
     }
     const openTunnelRevokeMatch = new RegExp(`^/api/v1/account/opentunnel/tunnels/([^/]+)$`).exec(path)
     if (method === 'DELETE' && openTunnelRevokeMatch) {
-      accountAuth(req)
-      if (!openTunnel) throw new ApiError('OPENTUNNEL_DISABLED', 503)
-      const targetId = openTunnelRevokeMatch[1]!
-      if (!OPEN_TUNNEL_ID_PATTERN.test(targetId)) throw new ApiError('INVALID_MESSAGE')
-      await openTunnel.revokeTunnel(targetId)
-      json(res, 200, { status: 'revoked', id: targetId }); return
+      accountAuth(req); await revokeOpenTunnelTunnel(req, res, openTunnelRevokeMatch[1]!); return
     }
     const accountDeviceMatch = /^\/api\/v1\/account\/devices\/([^/]+)$/.exec(path)
     if (method === 'PATCH' && accountDeviceMatch) {
@@ -747,6 +796,48 @@ export function createRemoteServer(config: Config) {
       accountAuth(req)
       await store.revoke(accountDeviceMatch[1]!, { authorize: () => accountAuth(req) })
       json(res, 200, { status: 'revoked' }); return
+    }
+    // Dedicated desktop-Host management surface. `/api/v1/account/*` keeps its
+    // historical device-bearer rejection semantics; both surfaces share the
+    // same underlying handlers above.
+    if (method === 'GET' && path === '/api/v1/host/manage/devices') {
+      hostManageAuth(req); sendAccountDevices(res); return
+    }
+    const hostManageDeviceMatch = /^\/api\/v1\/host\/manage\/devices\/([^/]+)$/.exec(path)
+    if (method === 'PATCH' && hostManageDeviceMatch) {
+      const targetId = hostManageDeviceMatch[1]!
+      hostManageAuth(req)
+      const { name } = hostManageDeviceRenameSchema.parse(await body(req))
+      await store.rename(targetId, name, { authorize: () => hostManageAuth(req) })
+      json(res, 200, { name }); return
+    }
+    if (method === 'DELETE' && hostManageDeviceMatch) {
+      const targetId = hostManageDeviceMatch[1]!
+      hostManageAuth(req)
+      await store.revoke(targetId, { authorize: () => hostManageAuth(req) })
+      json(res, 200, { status: 'revoked' }); return
+    }
+    if (method === 'GET' && path === '/api/v1/host/manage/tunnels') {
+      hostManageAuth(req); await sendAccountTunnels(res); return
+    }
+    if (method === 'GET' && path === '/api/v1/host/manage/opentunnel') {
+      hostManageAuth(req); await sendOpenTunnelStatus(res); return
+    }
+    if (method === 'POST' && path === '/api/v1/host/manage/opentunnel/registration') {
+      hostManageAuth(req); await updateOpenTunnelRegistration(req, res); return
+    }
+    const hostManageOpenTunnelTunnelMatch = new RegExp(`^/api/v1/host/manage/opentunnel/tunnels/([^/]+)/(disable|enable)$`).exec(path)
+    if (method === 'POST' && hostManageOpenTunnelTunnelMatch) {
+      hostManageAuth(req)
+      await updateOpenTunnelTunnelDisabled(req, res, hostManageOpenTunnelTunnelMatch[1]!, hostManageOpenTunnelTunnelMatch[2] === 'disable'); return
+    }
+    const hostManageOpenTunnelRenameMatch = new RegExp(`^/api/v1/host/manage/opentunnel/tunnels/([^/]+)/name$`).exec(path)
+    if (method === 'POST' && hostManageOpenTunnelRenameMatch) {
+      hostManageAuth(req); await renameOpenTunnelTunnel(req, res, hostManageOpenTunnelRenameMatch[1]!); return
+    }
+    const hostManageOpenTunnelRevokeMatch = new RegExp(`^/api/v1/host/manage/opentunnel/tunnels/([^/]+)$`).exec(path)
+    if (method === 'DELETE' && hostManageOpenTunnelRevokeMatch) {
+      hostManageAuth(req); await revokeOpenTunnelTunnel(req, res, hostManageOpenTunnelRevokeMatch[1]!); return
     }
     if (method === 'POST' && (path === '/api/v1/devices/register' || path === '/api/v1/devices/register-owned-role')) {
       const isOwnedRole = path === '/api/v1/devices/register-owned-role'

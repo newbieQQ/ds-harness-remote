@@ -43,6 +43,9 @@ export interface OpenTunnelRegistrationStatus {
   open: boolean
   expiresAt: number | null
   remainingMs: number
+  /** Remaining registrations immediately available to new `POST /api/tunnel` calls (excludes in-flight reservations). */
+  remaining: number
+  /** Total registrations not yet successfully committed in the current window (decremented only on a 2xx commit). */
   remainingUses: number
   maxRegistrations: number
   durationMinutes: number
@@ -94,8 +97,14 @@ export interface OpenTunnelGateOptions {
 interface RegistrationWindow {
   expiresAt: number
   remainingUses: number
+  /** Number of in-flight `POST /api/tunnel` calls already reserved against this window. */
+  reservedUses: number
   maxRegistrations: number
   durationMinutes: number
+}
+
+function closedRegistrationStatus(): OpenTunnelRegistrationStatus {
+  return { open: false, expiresAt: null, remainingMs: 0, remaining: 0, remainingUses: 0, maxRegistrations: 0, durationMinutes: 0 }
 }
 
 interface BridgePair {
@@ -249,7 +258,7 @@ export function disabledOpenTunnelStatus(): OpenTunnelStatus {
     publicUrl: null,
     configured: false,
     adminConfigured: false,
-    registration: { open: false, expiresAt: null, remainingMs: 0, remainingUses: 0, maxRegistrations: 0, durationMinutes: 0 },
+    registration: closedRegistrationStatus(),
     stats: { available: false },
     tunnels: [],
     activeBridges: 0,
@@ -534,15 +543,52 @@ export class OpenTunnelGate {
   }
 
   private async handleRegistration(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const window = this.activeRegistration()
+    const window = this.reserveRegistration()
     if (!window) {
       this.logger.info('open_tunnel_registration_blocked')
       writeErrorJson(res, 403, 'REGISTRATION_CLOSED', 'OpenTunnel registration is currently closed')
       req.resume()
       return
     }
+    // One reservation per in-flight request; commit consumes the slot only on
+    // an upstream 2xx, release returns it on every failure/abort path. `finish`
+    // is idempotent and always cleans `window.reservedUses` first; window
+    // identity and expiry are checked before touching any window state.
+    let settled = false
+    const finish = (committed: boolean) => {
+      if (settled) return
+      settled = true
+      window.reservedUses = Math.max(0, window.reservedUses - 1)
+      if (this.registration !== window) return
+      if (Date.now() >= window.expiresAt) {
+        this.registration = null
+        this.logger.info('open_tunnel_registration_closed', { reason: 'expired' })
+        return
+      }
+      if (!committed) return
+      window.remainingUses = Math.max(0, window.remainingUses - 1)
+      this.logger.info('open_tunnel_registration_used', { remainingUses: window.remainingUses })
+      if (window.remainingUses <= 0) {
+        this.registration = null
+        this.logger.info('open_tunnel_registration_closed', { reason: 'used' })
+      }
+    }
+    let proxyReq: ReturnType<typeof httpRequest> | undefined
+    let responseReceived = false
+    const abortInFlight = () => {
+      finish(false)
+      if (proxyReq !== undefined && !proxyReq.destroyed) {
+        try { proxyReq.destroy() } catch { /* ignore */ }
+      }
+    }
+    req.on('aborted', abortInFlight)
+    req.on('error', abortInFlight)
+    req.on('close', () => { if (!req.complete) abortInFlight() })
+    res.on('error', abortInFlight)
+    res.on('close', () => { if (!res.writableEnded) abortInFlight() })
     const path = this.safeProxyPath(req.url)
     if (!path) {
+      finish(false)
       writeErrorJson(res, 400, 'INVALID_MESSAGE', 'Invalid request target')
       req.resume()
       return
@@ -550,6 +596,7 @@ export class OpenTunnelGate {
     const declared = Number(req.headers['content-length'])
     if (Number.isFinite(declared) && declared > OPEN_TUNNEL_REGISTRATION_BODY_LIMIT) {
       this.logger.warn('open_tunnel_registration_body_too_large')
+      finish(false)
       writeErrorJson(res, 413, 'FRAME_TOO_LARGE', 'Request body too large')
       req.resume()
       return
@@ -562,6 +609,7 @@ export class OpenTunnelGate {
         length += buffer.length
         if (length > OPEN_TUNNEL_REGISTRATION_BODY_LIMIT) {
           this.logger.warn('open_tunnel_registration_body_too_large')
+          finish(false)
           writeErrorJson(res, 413, 'FRAME_TOO_LARGE', 'Request body too large')
           req.resume()
           return
@@ -569,6 +617,7 @@ export class OpenTunnelGate {
         chunks.push(buffer)
       }
     } catch {
+      finish(false)
       if (!res.headersSent && !res.destroyed) writeErrorJson(res, 400, 'INVALID_MESSAGE', 'Invalid request body')
       return
     }
@@ -576,7 +625,6 @@ export class OpenTunnelGate {
     const target = this.config.upstreamUrl
     const headers = forwardHttpRequestHeaders(req.headers as Record<string, string | string[] | undefined>)
     this.withForwardedHeaders(headers, this.clientIp(req))
-    let proxyReq: ReturnType<typeof httpRequest>
     try {
       proxyReq = httpRequest({
         protocol: 'http:',
@@ -586,15 +634,9 @@ export class OpenTunnelGate {
         method: 'POST',
         headers: headers as OutgoingHttpHeaders,
       }, upstreamRes => {
+        responseReceived = true
         const status = upstreamRes.statusCode ?? 502
-        if (status >= 200 && status < 300) {
-          const active = this.registration
-          if (active) {
-            active.remainingUses = Math.max(0, active.remainingUses - 1)
-            this.logger.info('open_tunnel_registration_used', { remainingUses: active.remainingUses })
-            if (active.remainingUses === 0) this.registration = null
-          }
-        }
+        finish(status >= 200 && status < 300)
         const responseHeaders = forwardResponseHeaders(upstreamRes.headers as Record<string, string | string[] | undefined>)
         try {
           res.writeHead(status, upstreamRes.statusMessage, responseHeaders as OutgoingHttpHeaders)
@@ -603,18 +645,23 @@ export class OpenTunnelGate {
           res.destroy()
           return
         }
-        upstreamRes.on('error', () => res.destroy())
+        upstreamRes.on('error', () => { finish(false); res.destroy() })
+        upstreamRes.on('end', () => { finish(false) })
+        upstreamRes.on('close', () => { finish(false) })
         res.on('close', () => upstreamRes.destroy())
         upstreamRes.pipe(res)
       })
     } catch {
+      finish(false)
       writeErrorJson(res, 502, 'UPSTREAM_UNAVAILABLE', 'OpenTunnel upstream is unavailable')
       return
     }
     proxyReq.on('error', () => {
+      finish(false)
       if (!res.headersSent && !res.destroyed) writeErrorJson(res, 502, 'UPSTREAM_UNAVAILABLE', 'OpenTunnel upstream is unavailable')
       else res.destroy()
     })
+    proxyReq.on('close', () => { if (!responseReceived) finish(false) })
     proxyReq.end(body)
   }
 
@@ -879,20 +926,30 @@ export class OpenTunnelGate {
     if (!window) return null
     if (window.expiresAt <= now || window.remainingUses <= 0) {
       this.registration = null
+      this.logger.info('open_tunnel_registration_closed', { reason: window.expiresAt <= now ? 'expired' : 'used' })
       return null
     }
     return window
   }
 
+  /** Atomically reserve one registration slot for an in-flight `POST /api/tunnel`. */
+  private reserveRegistration(now = Date.now()): RegistrationWindow | null {
+    const window = this.activeRegistration(now)
+    if (!window) return null
+    if (window.remainingUses - window.reservedUses <= 0) return null
+    window.reservedUses += 1
+    return window
+  }
+
   registrationStatus(now = Date.now()): OpenTunnelRegistrationStatus {
     const window = this.activeRegistration(now)
-    if (!window) {
-      return { open: false, expiresAt: null, remainingMs: 0, remainingUses: 0, maxRegistrations: 0, durationMinutes: 0 }
-    }
+    if (!window) return closedRegistrationStatus()
+    const remaining = Math.max(0, window.remainingUses - window.reservedUses)
     return {
       open: true,
       expiresAt: window.expiresAt,
       remainingMs: Math.max(0, window.expiresAt - now),
+      remaining,
       remainingUses: window.remainingUses,
       maxRegistrations: window.maxRegistrations,
       durationMinutes: window.durationMinutes,
@@ -905,7 +962,7 @@ export class OpenTunnelGate {
       this.logger.info('open_tunnel_registration_closed')
       return this.registrationStatus()
     }
-    const durationMinutes = options.durationMinutes ?? 10
+    const durationMinutes = options.durationMinutes ?? 2
     const maxRegistrations = options.maxRegistrations ?? 1
     if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 60) {
       throw new Error('durationMinutes must be an integer between 1 and 60.')
@@ -917,6 +974,7 @@ export class OpenTunnelGate {
     this.registration = {
       expiresAt: now + durationMinutes * 60_000,
       remainingUses: maxRegistrations,
+      reservedUses: 0,
       maxRegistrations,
       durationMinutes,
     }
