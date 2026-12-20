@@ -79,6 +79,7 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
   const installCopyTimer = useRef<number | undefined>(undefined)
   const tunnelCopyTimer = useRef<number | undefined>(undefined)
   const openTunnelCopyTimer = useRef<number | undefined>(undefined)
+  const loadSeqRef = useRef(0)
   const toast = useToast()
 
   useEffect(() => () => {
@@ -94,53 +95,62 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
     return () => window.clearInterval(timer)
   }, [openTunnel?.registration.open])
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
+    const seq = ++loadSeqRef.current
     setLoading(true)
     setError('')
-    const [devicesResult, tunnelResult, openTunnelResult] = await Promise.allSettled([
-      api<DeviceList>('/account/devices'),
-      api<TunnelList>('/account/tunnels'),
-      api<OpenTunnelStatus>('/account/opentunnel'),
-    ])
-    if (devicesResult.status === 'fulfilled') {
-      setResult(devicesResult.value)
-    } else {
-      const err = devicesResult.reason
-      if (err instanceof RequestError && err.status === 401) {
+    const current = () => loadSeqRef.current === seq
+    const handleUnauthorized = (err: unknown) => {
+      if (!(err instanceof RequestError && err.status === 401)) return false
+      if (current()) {
         onSignedOut()
         setLoading(false)
-        return
       }
-      setError(err instanceof Error ? err.message : '加载失败，请重试。')
+      return true
     }
-    if (tunnelResult.status === 'fulfilled') {
-      setTunnels(tunnelResult.value.items)
-      setTunnelError(false)
-    } else {
-      const err = tunnelResult.reason
-      if (err instanceof RequestError && err.status === 401) {
-        onSignedOut()
+    const devicesPromise = api<DeviceList>('/account/devices').then(
+      (value) => {
+        if (!current()) return
+        setResult(value)
         setLoading(false)
-        return
-      }
-      setTunnelError(true)
-    }
-    if (openTunnelResult.status === 'fulfilled') {
-      setOpenTunnel(openTunnelResult.value)
-      setOpenTunnelError(false)
-    } else {
-      const err = openTunnelResult.reason
-      if (err instanceof RequestError && err.status === 401) {
-        onSignedOut()
+        setUpdated(new Date().toLocaleTimeString('zh-CN'))
+      },
+      (err) => {
+        if (!current()) return
+        if (handleUnauthorized(err)) return
+        setError(err instanceof Error ? err.message : '加载失败，请重试。')
         setLoading(false)
-        return
-      }
-      setOpenTunnelError(true)
-    }
-    setOpenTunnelLoaded(true)
-    setTunnelLoaded(true)
-    setUpdated(new Date().toLocaleTimeString('zh-CN'))
-    setLoading(false)
+      },
+    )
+    const tunnelsPromise = api<TunnelList>('/account/tunnels').then(
+      (value) => {
+        if (!current()) return
+        setTunnels(value.items)
+        setTunnelError(false)
+        setTunnelLoaded(true)
+      },
+      (err) => {
+        if (!current()) return
+        if (handleUnauthorized(err)) return
+        setTunnelError(true)
+        setTunnelLoaded(true)
+      },
+    )
+    const openTunnelPromise = api<OpenTunnelStatus>('/account/opentunnel').then(
+      (value) => {
+        if (!current()) return
+        setOpenTunnel(value)
+        setOpenTunnelError(false)
+        setOpenTunnelLoaded(true)
+      },
+      (err) => {
+        if (!current()) return
+        if (handleUnauthorized(err)) return
+        setOpenTunnelError(true)
+        setOpenTunnelLoaded(true)
+      },
+    )
+    void Promise.allSettled([devicesPromise, tunnelsPromise, openTunnelPromise])
   }, [onSignedOut])
 
   async function copyOpenTunnelValue(target: 'service' | 'pair' | 'url', value: string) {
@@ -1001,3 +1011,5 @@ export function DevicesPage({ account, onSignedOut }: { account: string; onSigne
     </div>
   )
 }
+
+export default DevicesPage

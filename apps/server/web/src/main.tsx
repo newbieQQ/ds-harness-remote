@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import '@astryxdesign/core/reset.css'
 import '@astryxdesign/core/astryx.css'
 import '@astryxdesign/theme-neutral/theme.css'
@@ -11,9 +11,10 @@ import { Theme } from '@astryxdesign/core/theme'
 import { ToastViewport } from '@astryxdesign/core/Toast'
 import { neutralTheme } from '@astryxdesign/theme-neutral/built'
 import { api, RequestError, type Account } from './api'
-import { DevicesPage } from './DevicesPage'
 import { HomePage } from './HomePage'
 import { ThemeProvider, useColorTheme } from './theme'
+
+const DevicesPage = lazy(() => import('./DevicesPage'))
 
 function App() {
   const [account, setAccount] = useState<Account | null>()
@@ -72,7 +73,17 @@ function App() {
       </div>
     )
     : account
-      ? <DevicesPage account={account.account} onSignedOut={signedOut} />
+      ? (
+        <Suspense
+          fallback={(
+            <div className="route-loading" role="status" aria-live="polite">
+              <Spinner size="md" label="正在加载设备…" />
+            </div>
+          )}
+        >
+          <DevicesPage account={account.account} onSignedOut={signedOut} />
+        </Suspense>
+      )
       : <HomePage onAuthSuccess={login} initialError={error} />
 }
 

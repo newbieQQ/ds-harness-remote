@@ -2,8 +2,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib'
 import { z } from 'zod'
 import { MAX_DEVICE_NAME_LENGTH, deviceRegistrationRequestSchema, deviceRefreshRequestSchema, parseWireJson, registerOwnedRoleRequestSchema } from '@ds-harness-remote/protocol'
 import { ApiError, OPEN_TUNNEL_ID_PATTERN, Store, equal, hash, redactPersistError, secret } from './store.js'
@@ -121,16 +122,139 @@ const SESSION_TTL_MS = 8 * 3600_000
 const REMEMBER_DEVICE_TTL_MS = 30 * 86400_000
 const MAX_ACCOUNT_SESSIONS = 256
 const publicDir = fileURLToPath(new URL('../dist/public/', import.meta.url))
-function readAssets(): Map<string, Buffer> {
+const COMPRESSIBLE_ASSET_EXTENSIONS = ['.html', '.js', '.css', '.svg', '.json', '.txt']
+const STATIC_ROOT_ASSET_PATHS = new Set([
+  '/favicon.png',
+  '/apple-touch-icon.png',
+  '/icon.png',
+  '/brand-whale.webp',
+  '/landing-atmosphere.webp',
+])
+interface AssetVariant {
+  body: Buffer
+  etag: string
+}
+interface CachedAsset {
+  raw: AssetVariant
+  br?: AssetVariant
+  gzip?: AssetVariant
+  compressible: boolean
+  contentType: string
+}
+function assetContentType(name: string): string {
+  const lower = name.toLowerCase()
+  if (lower.endsWith('.js')) return 'text/javascript; charset=utf-8'
+  if (lower.endsWith('.css')) return 'text/css; charset=utf-8'
+  if (lower.endsWith('.png')) return 'image/png'
+  if (lower.endsWith('.webp')) return 'image/webp'
+  if (lower.endsWith('.svg')) return 'image/svg+xml'
+  if (lower.endsWith('.json')) return 'application/json; charset=utf-8'
+  if (lower.endsWith('.txt')) return 'text/plain; charset=utf-8'
+  return 'text/html; charset=utf-8'
+}
+function readAssets(): Map<string, CachedAsset> {
   if (!existsSync(publicDir)) return new Map()
-  const assets = new Map<string, Buffer>()
+  const assets = new Map<string, CachedAsset>()
   for (const entry of readdirSync(publicDir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue
     const file = join(entry.parentPath, entry.name)
     const path = file.slice(publicDir.length).replaceAll('\\', '/')
-    assets.set(path, readFileSync(file))
+    const raw = readFileSync(file)
+    const digest = createHash('sha256').update(raw).digest('hex').slice(0, 16)
+    const lower = entry.name.toLowerCase()
+    const compressible = COMPRESSIBLE_ASSET_EXTENSIONS.some(extension => lower.endsWith(extension))
+    const asset: CachedAsset = {
+      raw: { body: raw, etag: `"${digest}"` },
+      compressible,
+      contentType: assetContentType(entry.name),
+    }
+    if (compressible && raw.length > 0) {
+      const br = brotliCompressSync(raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 6 } })
+      if (br.length < raw.length) asset.br = { body: br, etag: `"${digest}-br"` }
+      const gzip = gzipSync(raw, { level: 9 })
+      if (gzip.length < raw.length) asset.gzip = { body: gzip, etag: `"${digest}-gz"` }
+    }
+    assets.set(path, asset)
   }
   return assets
+}
+function parseAcceptEncoding(header: string | string[] | undefined): Map<string, number> {
+  const weights = new Map<string, number>()
+  const raw = Array.isArray(header) ? header.join(',') : header
+  if (raw === undefined) return weights
+  for (const part of raw.split(',')) {
+    const token = part.trim()
+    if (!token) continue
+    const [namePart, ...params] = token.split(';')
+    const encoding = namePart!.trim().toLowerCase()
+    if (!encoding) continue
+    let q = 1
+    for (const param of params) {
+      const trimmed = param.trim()
+      if (!/^q\s*=/iu.test(trimmed)) continue
+      const value = Number.parseFloat(trimmed.slice(trimmed.indexOf('=') + 1).trim())
+      q = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
+      break
+    }
+    weights.set(encoding, q)
+  }
+  return weights
+}
+function selectAssetVariant(header: string | string[] | undefined, asset: CachedAsset): { encoding: 'br' | 'gzip' | 'identity'; variant: AssetVariant } {
+  if (!asset.compressible) return { encoding: 'identity', variant: asset.raw }
+  const weights = parseAcceptEncoding(header)
+  if (weights.size === 0) return { encoding: 'identity', variant: asset.raw }
+  const wildcard = weights.get('*')
+  const weightOf = (name: string): number => weights.get(name) ?? wildcard ?? 0
+  const candidates: Array<{ encoding: 'br' | 'gzip' | 'identity'; q: number; order: number; variant: AssetVariant }> = []
+  const brQ = weightOf('br')
+  if (brQ > 0 && asset.br) candidates.push({ encoding: 'br', q: brQ, order: 0, variant: asset.br })
+  const gzipQ = weightOf('gzip')
+  if (gzipQ > 0 && asset.gzip) candidates.push({ encoding: 'gzip', q: gzipQ, order: 1, variant: asset.gzip })
+  const identityQ = weights.get('identity') ?? (wildcard ?? 1)
+  if (identityQ > 0) candidates.push({ encoding: 'identity', q: identityQ, order: 2, variant: asset.raw })
+  candidates.sort((left, right) => right.q - left.q || left.order - right.order)
+  const best = candidates[0]
+  if (!best) return { encoding: 'identity', variant: asset.raw }
+  return { encoding: best.encoding, variant: best.variant }
+}
+function etagMatches(ifNoneMatch: string | string[] | undefined, etag: string): boolean {
+  if (ifNoneMatch === undefined) return false
+  const raw = Array.isArray(ifNoneMatch) ? ifNoneMatch.join(',') : ifNoneMatch
+  const normalize = (value: string) => value.trim().replace(/^W\//iu, '')
+  const target = normalize(etag)
+  for (const candidate of raw.split(',')) {
+    const value = candidate.trim()
+    if (!value) continue
+    if (value === '*') return true
+    if (normalize(value) === target) return true
+  }
+  return false
+}
+function staticCacheControl(name: string): string {
+  if (name.startsWith('assets/')) return 'public, max-age=31536000, immutable'
+  if (name === 'index.html') return 'no-cache'
+  return 'public, max-age=86400'
+}
+function serveStaticAsset(req: IncomingMessage, res: ServerResponse, asset: CachedAsset, name: string): void {
+  const { encoding, variant } = selectAssetVariant(req.headers['accept-encoding'], asset)
+  const cacheControl = staticCacheControl(name)
+  res.setHeader('Cache-Control', cacheControl)
+  res.setHeader('Content-Type', asset.contentType)
+  if (asset.compressible) res.setHeader('Vary', 'Accept-Encoding')
+  res.setHeader('ETag', variant.etag)
+  if (etagMatches(req.headers['if-none-match'], variant.etag)) {
+    res.statusCode = 304
+    res.end()
+    return
+  }
+  if (encoding !== 'identity') res.setHeader('Content-Encoding', encoding)
+  res.setHeader('Content-Length', String(variant.body.length))
+  if (req.method === 'HEAD') {
+    res.end()
+    return
+  }
+  res.end(variant.body)
 }
 const PAIRING_PROOF_HEADER_PATTERN = /^[A-Za-z0-9_-]{43}$/u
 const PAIRING_JSON_CONTENT_TYPE = /^application\/json(?:\s*;\s*charset\s*=\s*"?utf-8"?)?$/iu
@@ -421,18 +545,17 @@ export function createRemoteServer(config: Config) {
       res.setHeader('Content-Type', 'text/html; charset=utf-8')
       res.end(PAIR_GUIDE_HTML); return
     }
-    const staticAsset = path.startsWith('/assets/') || ['/icon.png', '/brand-whale.webp', '/landing-atmosphere.webp'].includes(path)
-    // SPA fallback: any GET that is not API / WebSocket / health-check returns index.html.
+    const readable = method === 'GET' || method === 'HEAD'
+    const staticAsset = path.startsWith('/assets/') || STATIC_ROOT_ASSET_PATHS.has(path)
+    // SPA fallback: any GET/HEAD that is not API / WebSocket / health-check returns index.html.
     // Without this, refreshing a client route such as /app/remote hits the unknown-method branch and yields METHOD_NOT_FOUND.
-    const spaRoute = method === 'GET' && !staticAsset && !path.startsWith('/api/') && !path.startsWith('/ws/') && !['/health', '/healthz', '/ready'].includes(path)
-    if (method === 'GET' && (spaRoute || staticAsset)) {
+    const spaRoute = readable && !staticAsset && !path.startsWith('/api/') && !path.startsWith('/ws/') && !['/health', '/healthz', '/ready'].includes(path)
+    if (readable && (spaRoute || staticAsset)) {
       const name = staticAsset ? path.slice(1) : 'index.html'
       const asset = assets.get(name)
       if (!asset) throw new ApiError('METHOD_NOT_FOUND', 404)
-      const contentType = name.endsWith('.js') ? 'text/javascript; charset=utf-8' : name.endsWith('.css') ? 'text/css; charset=utf-8' : name.endsWith('.png') ? 'image/png' : name.endsWith('.webp') ? 'image/webp' : 'text/html; charset=utf-8'
-      if (!staticAsset) res.setHeader('Cache-Control', 'no-cache')
-      res.setHeader('Content-Type', contentType)
-      res.end(asset); return
+      serveStaticAsset(req, res, asset, name)
+      return
     }
     if (method === 'GET' && (path === '/health' || path === '/healthz' || path === '/ready')) { json(res, 200, { status: 'ok' }); return }
     const client = clientAddress(req, trustedProxyIps)

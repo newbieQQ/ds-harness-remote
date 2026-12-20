@@ -908,6 +908,8 @@ describe('reverse tunnel gateway', () => {
 
     const bad = startAgent(remote.base, mock.port, { name: 'Bad-PC', secret: 'wrong-secret-0123456789' })
     onTestFinished(() => bad.agent.stop())
+    // The bad-secret agent never connects; swallow the helper's timeout rejection so it is not unhandled.
+    void bad.connected.catch(() => undefined)
     const badResult = await Promise.race([
       bad.agent.wait(),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error('bad secret not rejected')), 3000)),
