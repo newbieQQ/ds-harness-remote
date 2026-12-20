@@ -103,10 +103,13 @@ services:
       WATCHTOWER_LABEL_ENABLE: "true"
       WATCHTOWER_CLEANUP: "true"
       WATCHTOWER_ROLLING_RESTART: "true"
-      # Poll every DSH_AUTO_UPDATE_INTERVAL_SECONDS seconds (default 300 = 5 minutes).
-      # For a fixed daily window instead, remove WATCHTOWER_POLL_INTERVAL and set:
-      #   WATCHTOWER_SCHEDULE: "0 0 4 * * *"
-      WATCHTOWER_POLL_INTERVAL: ${DSH_AUTO_UPDATE_INTERVAL_SECONDS:-300}
+      # Default: check once a day at 04:00 in Asia/Shanghai (six-field cron:
+      # second minute hour day-of-month month day-of-week).
+      # Watchtower forbids setting WATCHTOWER_POLL_INTERVAL together with
+      # WATCHTOWER_SCHEDULE. To poll on an interval instead, remove
+      # WATCHTOWER_SCHEDULE and set WATCHTOWER_POLL_INTERVAL (seconds).
+      TZ: ${TZ:-Asia/Shanghai}
+      WATCHTOWER_SCHEDULE: "${WATCHTOWER_SCHEDULE:-0 0 4 * * *}"
       # nickfedor/watchtower tracks current Docker Engine API versions. If you
       # switch to containrrr/watchtower:latest on Docker 29+, pin the minimum
       # supported API version (for example DOCKER_API_VERSION: "1.44").

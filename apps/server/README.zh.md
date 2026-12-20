@@ -51,14 +51,14 @@ docker compose up -d --no-build server
 
 ### 定时全自动热更新（Watchtower）
 
-`compose.yaml` 内置可选 `watchtower` 服务（`profiles: ["auto-update"]`）。启用后由 Watchtower 定时检查 GHCR 上的 `latest` 镜像，新镜像发布后自动拉取并仅重建带 `com.centurylinklabs.watchtower.enable=true` 标签的 `server` 容器（不会碰同一 Docker 主机上的其他容器），同时自动清理旧镜像（`--cleanup`）：
+`compose.yaml` 内置可选 `watchtower` 服务（`profiles: ["auto-update"]`）。启用后由 Watchtower 按计划检查 GHCR 上的 `latest` 镜像，有新镜像时自动拉取并仅重建带 `com.centurylinklabs.watchtower.enable=true` 标签的 `server` 容器（不会碰同一 Docker 主机上的其他容器），同时自动清理旧镜像（`--cleanup`）；没有新镜像时不会重启容器：
 
 ```bash
 # 在 apps/server 目录（与 .env 同目录）
 docker compose --profile auto-update up -d
 ```
 
-默认每 300 秒检查一次，可在 `.env` 设置 `DSH_AUTO_UPDATE_INTERVAL_SECONDS`（秒）调整；若希望每天凌晨固定时间更新，可编辑 `compose.yaml` 中 `watchtower.environment`，移除 `WATCHTOWER_POLL_INTERVAL` 并改用 `WATCHTOWER_SCHEDULE: "0 0 4 * * *"`（6 段 cron，含秒）。Watchtower 只拉取已发布镜像，不读取本地源码；如需从当前源码自行构建，执行 `docker compose up -d --build server`，此时不要依赖 Watchtower 覆盖本地构建镜像。
+默认每天北京时间凌晨 04:00（`TZ=Asia/Shanghai`，6 段 cron `WATCHTOWER_SCHEDULE=0 0 4 * * *`，含秒）检查一次，可在 `.env` 中调整 `WATCHTOWER_SCHEDULE` 与 `TZ`。Watchtower 禁止同时设置 `WATCHTOWER_SCHEDULE` 与 `WATCHTOWER_POLL_INTERVAL`；如需改为每 N 秒轮询，请从 `compose.yaml` 移除 `WATCHTOWER_SCHEDULE` 并改用 `WATCHTOWER_POLL_INTERVAL`（秒）。修改 `watchtower` 服务配置后需执行 `docker compose --profile auto-update up -d watchtower` 重建该容器才会生效。Watchtower 只拉取已发布镜像，不读取本地源码；如需从当前源码自行构建，执行 `docker compose up -d --build server`，此时不要依赖 Watchtower 覆盖本地构建镜像。
 
 > 关于 Docker API 兼容：Compose 默认使用社区维护的 `nickfedor/watchtower:latest`，适配较新的 Docker Engine API。若改用 `containrrr/watchtower:latest` 且宿主机为 Docker 29+，请取消 `compose.yaml` 中 `DOCKER_API_VERSION: "1.44"` 注释（或改用兼容镜像），避免客户端 API 版本过旧无法连接 Docker 守护进程。
 

@@ -60,7 +60,7 @@ docker compose up -d --no-build server
   docker compose up -d --no-build server
   ```
 
-- **Watchtower 自动热更新**（可选）：在 `apps/server` 目录执行 `docker compose --profile auto-update up -d`，Watchtower 会定时检查 GHCR 上的 `latest` 镜像，仅更新带标签的 `server` 容器。
+- **Watchtower 自动热更新**（可选）：在 `apps/server` 目录执行 `docker compose --profile auto-update up -d`，Watchtower 默认每天早上 04:00（北京时间 `Asia/Shanghai`）检查一次 GHCR 上的 `latest` 镜像，仅在有更新时重建带标签的 `server` 容器；修改 `watchtower` 配置后执行 `docker compose --profile auto-update up -d watchtower` 使其生效。
 
 生产环境请置于 HTTPS 反向代理之后。完整环境变量、WebRTC/TURN、旧容器无损迁移、OpenCode 反向隧道、OpenTunnel 网关与管理后台说明见 [apps/server/README.zh.md](apps/server/README.zh.md)。
 

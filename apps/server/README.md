@@ -49,13 +49,13 @@ docker compose up -d --no-build server
 
 ### Optional automatic updates with Watchtower
 
-`compose.yaml` includes an optional `watchtower` service behind the `auto-update` profile. It polls the registry, recreates only the labeled `server` container (`com.centurylinklabs.watchtower.enable=true`), and removes old images:
+`compose.yaml` includes an optional `watchtower` service behind the `auto-update` profile. By default it checks the registry once a day at 04:00 Asia/Shanghai; only when a new image is published does it pull it, recreate the labeled `server` container (`com.centurylinklabs.watchtower.enable=true`), and remove old images:
 
 ```bash
 docker compose --profile auto-update up -d
 ```
 
-The default poll interval is 300 seconds (`DSH_AUTO_UPDATE_INTERVAL_SECONDS`). To update at a fixed daily time instead, replace `WATCHTOWER_POLL_INTERVAL` with `WATCHTOWER_SCHEDULE: "0 0 4 * * *"` in `compose.yaml`. Watchtower pulls published images only; to build from local source use `docker compose up -d --build server`.
+The default schedule is the six-field cron `WATCHTOWER_SCHEDULE=0 0 4 * * *` with `TZ=Asia/Shanghai`; override either in `.env` if needed. Watchtower forbids setting `WATCHTOWER_POLL_INTERVAL` together with `WATCHTOWER_SCHEDULE`; to poll at an interval instead, remove `WATCHTOWER_SCHEDULE` from `compose.yaml` and set `WATCHTOWER_POLL_INTERVAL` (seconds). After changing the `watchtower` service configuration, recreate that container with `docker compose --profile auto-update up -d watchtower` for the change to take effect. Watchtower pulls published images only; to build from local source use `docker compose up -d --build server`.
 
 The compose file defaults to the actively maintained `nickfedor/watchtower:latest` for current Docker Engine API compatibility. If you switch to `containrrr/watchtower:latest` on Docker 29+, uncomment `DOCKER_API_VERSION: "1.44"`.
 
