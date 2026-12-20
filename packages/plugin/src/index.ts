@@ -719,6 +719,7 @@ async function activate(
       liveHostControlEnabled = current.hostControl?.enabled !== false
       liveModelShareEnabled = current.modelShare.enabled
       runtime?.setDataSavingMode(current.dataSavingMode ?? 'go')
+      runtime?.setForceRelay(current.forceRelay ?? false)
       if (!liveModelShareEnabled || !liveHostControlEnabled) {
         revokeAllModelShare()
         return

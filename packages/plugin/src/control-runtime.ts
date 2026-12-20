@@ -122,7 +122,7 @@ export interface PluginSettingsBinding {
 
 /** Loopback-only control plane shared by Local/Remote switching and plugin setup. */
 export class PluginControlRuntime {
-  private dataSavingQueue: Promise<void> = Promise.resolve()
+  private settingsWriteQueue: Promise<void> = Promise.resolve()
   private logoutFlight?: Promise<PluginSettingsView>
   private serverSwitchFlight?: Promise<PluginSettingsView>
   private startupFailure?: unknown
@@ -241,6 +241,7 @@ export class PluginControlRuntime {
         return ok(view)
       }
       if (endpoint === 'settings.dataSaving.set') return ok(await this.setDataSaving(payload))
+      if (endpoint === 'settings.forceRelay.set') return ok(await this.setForceRelay(payload))
       if (endpoint === 'settings.development.set') return ok(await this.setDevelopment(payload))
       if (endpoint === 'settings.appearance.set') return ok(await this.setAppearance(payload))
       if (endpoint === 'settings.notifications.set') return ok(await this.setNotifications(payload))
@@ -376,11 +377,13 @@ export class PluginControlRuntime {
     }
     const current = editableConfig(resolveConfig(this.settings.get()))
     if (value.role === 'client' && this.host?.hostStatus?.()?.pairingHostOnly) throw new ClientModeError('DEVICE_SCOPE_REQUIRED', 'This Host only accepts incoming connections.')
+    const role: 'host' | 'client' = value.role
+    const serverUrl: string = value.serverUrl
     const next = resolveConfig({
       ...current,
-      role: value.role,
-      serverUrl: value.serverUrl,
-      ...(value.role === 'host' ? { hostControl: { enabled: true } } : {}),
+      role,
+      serverUrl,
+      ...(role === 'host' ? { hostControl: { enabled: true } } : {}),
     })
 
     if (!this.storageAvailable && this.startupFailure instanceof Error) {
@@ -412,14 +415,27 @@ export class PluginControlRuntime {
         await this.client?.authorizeHostByDefault()
       }
     }
-    await this.settings.replace(editableConfig(next))
-    if (value.role === 'host') {
-      this.config.hostControl = { enabled: true }
-      this.client?.setHostControlEnabled?.(true)
-    }
+    await this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) {
+        throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      }
+      const latest = editableConfig(resolveConfig(this.settings.get()))
+      const persisted = resolveConfig({
+        ...latest,
+        role,
+        serverUrl,
+        ...(role === 'host' ? { hostControl: { enabled: true } } : {}),
+      })
+      await this.settings.replace(editableConfig(persisted))
+      this.config = persisted
+      if (role === 'host') {
+        this.config.hostControl = { enabled: true }
+        this.client?.setHostControlEnabled?.(true)
+      }
+    })
     return {
       status: 'authorized',
-      role: value.role,
+      role,
       ...(authorization.account === undefined ? {} : { account: authorization.account }),
       settings: await this.settingsView(),
     }
@@ -518,25 +534,31 @@ export class PluginControlRuntime {
     if (typeof value.serverUrl !== 'string') {
       throw new ClientModeError('INVALID_MESSAGE', 'Server URL is required.')
     }
-    const next = resolveConfig({ ...this.settings.get(), serverUrl: value.serverUrl })
-    await this.settings.replace(editableConfig(next))
-    if (this.switchServer !== undefined) {
-      if (next.serverUrl !== this.config.serverUrl || this.startupFailure !== undefined) {
-        try {
-          const runtimes = await this.switchServer(next)
-          this.client = runtimes.client
-          this.host = runtimes.host
-          this.clearStartupFailure()
-        } catch (error) {
-          this.config = next
-          this.setStartupFailure(error)
-          throw error
-        }
+    const serverUrl: string = value.serverUrl
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) {
+        throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
       }
-      this.config = next
-      return { ...await this.settingsView(), applies: 'live' }
-    }
-    return this.settingsView()
+      const next = resolveConfig({ ...this.settings.get(), serverUrl })
+      await this.settings.replace(editableConfig(next))
+      if (this.switchServer !== undefined) {
+        if (next.serverUrl !== this.config.serverUrl || this.startupFailure !== undefined) {
+          try {
+            const runtimes = await this.switchServer(next)
+            this.client = runtimes.client
+            this.host = runtimes.host
+            this.clearStartupFailure()
+          } catch (error) {
+            this.config = next
+            this.setStartupFailure(error)
+            throw error
+          }
+        }
+        this.config = next
+        return { ...await this.settingsView(), applies: 'live' }
+      }
+      return this.settingsView()
+    })
   }
 
   private async resetIdentity(payload: unknown): Promise<PluginSettingsView> {
@@ -597,15 +619,22 @@ export class PluginControlRuntime {
     if (role !== 'host' && role !== 'client') {
       throw new ClientModeError('INVALID_MESSAGE', 'Role must be Host or Client.')
     }
-    const current = editableConfig(resolveConfig(this.settings.get()))
-    const currentRole = current.role === 'client' ? 'client' : 'host'
-    if (role === 'client' && this.host?.hostStatus?.()?.pairingHostOnly) throw new ClientModeError('DEVICE_SCOPE_REQUIRED', 'This Host only accepts incoming Remote connections.')
-    if (role !== currentRole && current.serverUrl !== undefined
-      && await this.association(current.serverUrl, role) === undefined) {
-      await this.authorizeOwnedRole(current.serverUrl, currentRole, role)
-    }
-    await this.settings.replace({ ...current, role })
-    return this.settingsView()
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) {
+        throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      }
+      const current = editableConfig(resolveConfig(this.settings.get()))
+      const currentRole = current.role === 'client' ? 'client' : 'host'
+      if (role === 'client' && this.host?.hostStatus?.()?.pairingHostOnly) throw new ClientModeError('DEVICE_SCOPE_REQUIRED', 'This Host only accepts incoming Remote connections.')
+      if (role !== currentRole && current.serverUrl !== undefined
+        && await this.association(current.serverUrl, role) === undefined) {
+        await this.authorizeOwnedRole(current.serverUrl, currentRole, role)
+      }
+      const next = resolveConfig({ ...current, role })
+      await this.settings.replace(editableConfig(next))
+      this.config = next
+      return this.settingsView()
+    })
   }
 
   private currentLogLevel(): 'debug' | 'info' | 'warn' | 'error' {
@@ -647,6 +676,12 @@ export class PluginControlRuntime {
     return { logLevel, ...snapshot }
   }
 
+  private enqueueSettingsWrite<T>(write: () => Promise<T>): Promise<T> {
+    const run = this.settingsWriteQueue.catch(() => undefined).then(write)
+    this.settingsWriteQueue = run.then(() => undefined, () => undefined)
+    return run
+  }
+
   private setDataSaving(payload: unknown): Promise<PluginSettingsView> {
     if (this.settings === undefined) {
       return Promise.reject(new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.'))
@@ -656,7 +691,7 @@ export class PluginControlRuntime {
       return Promise.reject(new ClientModeError('INVALID_MESSAGE', 'Data saving mode must be off, go, or pro.'))
     }
     const mode: DataSavingMode = value.mode
-    const run = this.dataSavingQueue.catch(() => undefined).then(async () => {
+    return this.enqueueSettingsWrite(async () => {
       if (this.settings === undefined) {
         throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
       }
@@ -667,8 +702,28 @@ export class PluginControlRuntime {
       this.host?.setDataSavingMode?.(mode)
       return this.settingsView()
     })
-    this.dataSavingQueue = run.then(() => undefined, () => undefined)
-    return run
+  }
+
+  private setForceRelay(payload: unknown): Promise<PluginSettingsView> {
+    if (this.settings === undefined) {
+      return Promise.reject(new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.'))
+    }
+    const value = record(payload)
+    if (Object.keys(value).length !== 1 || !Object.hasOwn(value, 'enabled') || typeof value.enabled !== 'boolean') {
+      return Promise.reject(new ClientModeError('INVALID_MESSAGE', 'Force relay must be a boolean.'))
+    }
+    const enabled = value.enabled
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) {
+        throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      }
+      const current = editableConfig(resolveConfig(this.settings.get()))
+      const next = resolveConfig({ ...current, forceRelay: enabled })
+      await this.settings.replace(editableConfig(next))
+      this.config = next
+      await this.host?.setForceRelay?.(enabled)
+      return this.settingsView()
+    })
   }
 
   private async setDevelopment(payload: unknown): Promise<PluginSettingsView> {
@@ -679,35 +734,53 @@ export class PluginControlRuntime {
     if (value.terminalEnabled !== undefined && typeof value.terminalEnabled !== 'boolean') throw new ClientModeError('INVALID_MESSAGE', 'The terminal switch must be a boolean.')
     if (value.ports !== undefined && (!Array.isArray(value.ports) || value.ports.some((port) => !Number.isInteger(port)))) throw new ClientModeError('INVALID_MESSAGE', 'Loopback ports must be integers.')
     if (value.terminalEnabled === undefined && value.remoteToolsEnabled === undefined && value.ports === undefined && value.debugLogging === undefined) throw new ClientModeError('INVALID_MESSAGE', 'A development setting is required.')
-    const current = editableConfig(resolveConfig(this.settings.get()))
-    const next = resolveConfig({ ...current,
-      logLevel: value.debugLogging === undefined ? current.logLevel : value.debugLogging ? 'debug' : 'info',
-      terminal: { enabled: value.terminalEnabled === undefined ? (current.terminal?.enabled ?? true) : value.terminalEnabled },
-      remoteTools: { enabled: value.remoteToolsEnabled === undefined ? (current.remoteTools?.enabled ?? true) : value.remoteToolsEnabled },
-      loopback: { ports: value.ports === undefined ? (current.loopback?.ports ?? []) : value.ports },
+    const debugLogging = typeof value.debugLogging === 'boolean' ? value.debugLogging : undefined
+    const remoteToolsEnabled = typeof value.remoteToolsEnabled === 'boolean' ? value.remoteToolsEnabled : undefined
+    const terminalEnabled = typeof value.terminalEnabled === 'boolean' ? value.terminalEnabled : undefined
+    const ports = Array.isArray(value.ports) ? value.ports as number[] : undefined
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      const current = editableConfig(resolveConfig(this.settings.get()))
+      const next = resolveConfig({ ...current,
+        logLevel: debugLogging === undefined ? current.logLevel : debugLogging ? 'debug' : 'info',
+        terminal: { enabled: terminalEnabled === undefined ? (current.terminal?.enabled ?? true) : terminalEnabled },
+        remoteTools: { enabled: remoteToolsEnabled === undefined ? (current.remoteTools?.enabled ?? true) : remoteToolsEnabled },
+        loopback: { ports: ports === undefined ? (current.loopback?.ports ?? []) : ports },
+      })
+      await this.settings.replace(editableConfig(next))
+      this.config = next
+      if (terminalEnabled !== undefined) this.host?.setTerminalEnabled?.(terminalEnabled)
+      if (ports !== undefined) this.host?.setLoopbackPorts?.(ports)
+      return this.settingsView()
     })
-    await this.settings.replace(editableConfig(next))
-    if (value.terminalEnabled !== undefined) this.host?.setTerminalEnabled?.(value.terminalEnabled)
-    if (value.ports !== undefined) this.host?.setLoopbackPorts?.(value.ports)
-    return this.settingsView()
   }
 
   private async setAppearance(payload: unknown): Promise<PluginSettingsView> {
     if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
     const entry = record(payload).sidebarEntry
     if (entry !== 'standard' && entry !== 'compact') throw new ClientModeError('INVALID_MESSAGE', 'The sidebar entry style must be Standard or Compact.')
-    const current = editableConfig(resolveConfig(this.settings.get()))
-    await this.settings.replace(editableConfig(resolveConfig({ ...current, sidebar: { entry } })))
-    return this.settingsView()
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      const current = editableConfig(resolveConfig(this.settings.get()))
+      const next = resolveConfig({ ...current, sidebar: { entry } })
+      await this.settings.replace(editableConfig(next))
+      this.config = next
+      return this.settingsView()
+    })
   }
 
   private async setNotifications(payload: unknown): Promise<PluginSettingsView> {
     if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
     const enabled = record(payload).enabled
     if (typeof enabled !== 'boolean') throw new ClientModeError('INVALID_MESSAGE', 'The task notification switch must be a boolean.')
-    const current = editableConfig(resolveConfig(this.settings.get()))
-    await this.settings.replace(editableConfig(resolveConfig({ ...current, notifications: { enabled } })))
-    return this.settingsView()
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      const current = editableConfig(resolveConfig(this.settings.get()))
+      const next = resolveConfig({ ...current, notifications: { enabled } })
+      await this.settings.replace(editableConfig(next))
+      this.config = next
+      return this.settingsView()
+    })
   }
 
   private async setCodex(payload: unknown): Promise<PluginSettingsView> {
@@ -729,18 +802,22 @@ export class PluginControlRuntime {
     if (typeof enabled !== 'boolean') {
       throw new ClientModeError('INVALID_MESSAGE', 'Cursor Remote enabled must be a boolean.')
     }
-    const current = editableConfig(resolveConfig(this.settings.get()))
-    const next = resolveConfig({
-      ...current,
-      cursor: { ...current.cursor, enabled },
-      acp: {
-        enabled: enabled || current.acp?.enabled === true,
-        backends: current.acp?.backends?.map(item => item.id === 'cursor' ? { ...item, enabled } : item),
-      },
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      const current = editableConfig(resolveConfig(this.settings.get()))
+      const next = resolveConfig({
+        ...current,
+        cursor: { ...current.cursor, enabled },
+        acp: {
+          enabled: enabled || current.acp?.enabled === true,
+          backends: current.acp?.backends?.map(item => item.id === 'cursor' ? { ...item, enabled } : item),
+        },
+      })
+      await this.settings.replace(editableConfig(next))
+      this.config = next
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
+      return { ...await this.settingsView(), applies: 'live' }
     })
-    await this.settings.replace(editableConfig(next))
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
-    return { ...await this.settingsView(), applies: 'live' }
   }
 
   private async setAcp(payload: unknown): Promise<PluginSettingsView> {
@@ -749,17 +826,20 @@ export class PluginControlRuntime {
     const backend = value.backend
     const enabled = value.enabled
     if (typeof backend !== 'string' || typeof enabled !== 'boolean') throw new ClientModeError('INVALID_MESSAGE', 'ACP backend and enabled are required.')
-    const current = resolveConfig(this.settings.get())
-    if (!current.acp?.backends.some(item => item.id === backend)) throw new ClientModeError('INVALID_MESSAGE', 'Unknown ACP backend.')
-    const backends = current.acp.backends.map(item => item.id === backend ? { ...item, enabled } : item)
-    await this.settings.replace({
-      ...editableConfig(current),
-      ...(backend === 'cursor' ? { cursor: { ...current.cursor, enabled } } : {}),
-      ...(backend === 'codex' ? { codex: { ...current.codex, enabled } } : {}),
-      acp: { enabled: enabled || current.acp.enabled, backends },
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      const current = resolveConfig(this.settings.get())
+      if (!current.acp?.backends.some(item => item.id === backend)) throw new ClientModeError('INVALID_MESSAGE', 'Unknown ACP backend.')
+      const backends = current.acp.backends.map(item => item.id === backend ? { ...item, enabled } : item)
+      await this.settings.replace({
+        ...editableConfig(current),
+        ...(backend === 'cursor' ? { cursor: { ...current.cursor, enabled } } : {}),
+        ...(backend === 'codex' ? { codex: { ...current.codex, enabled } } : {}),
+        acp: { enabled: enabled || current.acp.enabled, backends },
+      })
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
+      return { ...await this.settingsView(), applies: 'live' }
     })
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
-    return { ...await this.settingsView(), applies: 'live' }
   }
 
   private async addAcp(payload: unknown): Promise<PluginSettingsView> {
@@ -774,25 +854,32 @@ export class PluginControlRuntime {
     if (!isValidAcpBackendId(id)) {
       throw new ClientModeError('INVALID_MESSAGE', 'ACP backend id must match ^[a-z0-9][a-z0-9_-]{0,31}$ and cannot use reserved names.')
     }
-    const current = resolveConfig(this.settings.get())
-    if (current.acp?.backends.some(item => item.id === id)) throw new ClientModeError('INVALID_MESSAGE', 'ACP backend already exists.')
     const enabled = value.enabled === true
-    const backends = [...(current.acp?.backends ?? []), { id, command, args: value.args, enabled }]
-    const next = resolveConfig({ ...editableConfig(current), acp: { enabled: enabled || (current.acp?.enabled ?? true), backends } })
-    await this.settings.replace(editableConfig(next))
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
-    return { ...await this.settingsView(), applies: 'live' }
+    const args = value.args
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      const current = resolveConfig(this.settings.get())
+      if (current.acp?.backends.some(item => item.id === id)) throw new ClientModeError('INVALID_MESSAGE', 'ACP backend already exists.')
+      const backends = [...(current.acp?.backends ?? []), { id, command, args, enabled }]
+      const next = resolveConfig({ ...editableConfig(current), acp: { enabled: enabled || (current.acp?.enabled ?? true), backends } })
+      await this.settings.replace(editableConfig(next))
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
+      return { ...await this.settingsView(), applies: 'live' }
+    })
   }
 
   private async removeAcp(payload: unknown): Promise<PluginSettingsView> {
     if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
     const id = record(payload).id
     if (typeof id !== 'string' || ['codex', 'cursor', 'antigravity', 'pi', 'claude', 'opencode', 'hermes', 'kimi', 'copilot'].includes(id)) throw new ClientModeError('INVALID_MESSAGE', 'Only custom ACP backends can be removed.')
-    const current = resolveConfig(this.settings.get())
-    const backends = (current.acp?.backends ?? []).filter(item => item.id !== id)
-    await this.settings.replace(editableConfig({ ...current, acp: { enabled: current.acp?.enabled ?? true, backends } }))
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
-    return { ...await this.settingsView(), applies: 'live' }
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      const current = resolveConfig(this.settings.get())
+      const backends = (current.acp?.backends ?? []).filter(item => item.id !== id)
+      await this.settings.replace(editableConfig({ ...current, acp: { enabled: current.acp?.enabled ?? true, backends } }))
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
+      return { ...await this.settingsView(), applies: 'live' }
+    })
   }
 
   private async installOrConfigureAcp(payload: unknown): Promise<PluginSettingsView> {
@@ -831,29 +918,32 @@ export class PluginControlRuntime {
     }
     const defaultArgs = defaultArgsMap[backend] ?? ['acp']
 
-    const current = resolveConfig(this.settings.get())
-    const existing = current.acp?.backends.some(item => item.id === backend)
-    const backends = existing
-      ? (current.acp?.backends ?? []).map(item => item.id === backend ? { ...item, command: detected, enabled: true } : item)
-      : [...(current.acp?.backends ?? []), { id: backend, command: detected, enabled: true, args: defaultArgs }]
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      const current = resolveConfig(this.settings.get())
+      const existing = current.acp?.backends.some(item => item.id === backend)
+      const backends = existing
+        ? (current.acp?.backends ?? []).map(item => item.id === backend ? { ...item, command: detected, enabled: true } : item)
+        : [...(current.acp?.backends ?? []), { id: backend, command: detected, enabled: true, args: defaultArgs }]
 
-    await this.settings.replace({
-      ...editableConfig(current),
-      ...(backend === 'cursor' ? { cursor: { ...current.cursor, binary: detected, enabled: true } } : {}),
-      ...(backend === 'codex' ? { codex: { ...current.codex, binary: detected, enabled: true } } : {}),
-      acp: { enabled: true, backends },
+      await this.settings.replace({
+        ...editableConfig(current),
+        ...(backend === 'cursor' ? { cursor: { ...current.cursor, binary: detected, enabled: true } } : {}),
+        ...(backend === 'codex' ? { codex: { ...current.codex, binary: detected, enabled: true } } : {}),
+        acp: { enabled: true, backends },
+      })
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
+      const view = await this.settingsView()
+      return {
+        ...view,
+        applies: 'live',
+        acpInstallResult: {
+          backend,
+          action: outcome.action,
+          downloadUrl: outcome.downloadUrl,
+        },
+      }
     })
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()))
-    const view = await this.settingsView()
-    return {
-      ...view,
-      applies: 'live',
-      acpInstallResult: {
-        backend,
-        action: outcome.action,
-        downloadUrl: outcome.downloadUrl,
-      },
-    }
   }
   private async authorizeOwnedRole(
     serverUrl: string,
@@ -939,9 +1029,12 @@ export class PluginControlRuntime {
     this.client?.setHostControlEnabled?.(enabled)
     try { this.modelShare?.()?.onHostControlChanged?.(enabled) } catch { /* best-effort */ }
     if (this.settings === undefined) return
-    const current = resolveConfig(this.settings.get())
-    if (options?.onlyIfChanged && (current.hostControl?.enabled ?? true) === enabled) return
-    await this.settings.replace(editableConfig({ ...current, hostControl: { enabled } }))
+    await this.enqueueSettingsWrite(async () => {
+      if (this.settings === undefined) return
+      const current = resolveConfig(this.settings.get())
+      if (options?.onlyIfChanged && (current.hostControl?.enabled ?? true) === enabled) return
+      await this.settings.replace(editableConfig({ ...current, hostControl: { enabled } }))
+    })
   }
 
   private modelShareBinding(): NonNullable<ReturnType<NonNullable<typeof this.modelShare>>> {

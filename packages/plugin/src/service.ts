@@ -376,6 +376,14 @@ export class HostPluginRuntime {
     this.config.dataSavingMode = mode
   }
 
+  setForceRelay(enabled: boolean): void {
+    if (typeof enabled !== 'boolean') throw new Error('Invalid forceRelay flag.')
+    const changed = this.config.forceRelay !== enabled
+    this.config.forceRelay = enabled
+    if (!changed || this.closed || this.serverConnection === undefined) return
+    this.reconnectHost()
+  }
+
   setTerminalEnabled(enabled: boolean): void {
     this.terminalEnabled = enabled
   }
@@ -800,9 +808,7 @@ export class HostPluginRuntime {
       this.connections,
       this.logger,
       undefined,
-      this.config.forceRelay
-        ? undefined
-        : () => loadNodeRtcFactory({ routeTargets: this.config.serverUrl === undefined ? [] : [this.config.serverUrl] }),
+      () => loadNodeRtcFactory({ routeTargets: this.config.serverUrl === undefined ? [] : [this.config.serverUrl] }),
       () => this.hostCapabilities(),
       this.harnessVersion,
       () => this.attention.publishCurrentDigestIfActive(),

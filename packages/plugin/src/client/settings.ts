@@ -5,7 +5,7 @@ import { createServerNotice } from './server-notice.js'
 // the settings section lives in its own module.
 // Add the dedicated model-sharing settings section.
 import { createModelSharingSection } from './model-sharing.js'
-import { createDataSavingSwitch } from './data-saving-switch.js'
+import { createDataSavingSwitch, createForceRelaySwitch } from './data-saving-switch.js'
 import QRCode from 'qrcode'
 import type { LocalizedMessage, Translate } from '../client-locale.js'
 import type { OAuthProviderInfo } from '../server-api.js'
@@ -75,6 +75,7 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
   // 独立配置区块，沿用 ACP 卡片的视觉样式。
   const ModelSharingSection = createModelSharingSection(React, portal)
   const DataSavingSwitch = createDataSavingSwitch(React)
+  const ForceRelaySwitch = createForceRelaySwitch(React)
   function RemotePluginOptions(props: {
     control: <T>(endpoint: string, payload?: unknown) => Promise<T>
     statusFeed: StatusFeed<RemoteStatus>
@@ -149,6 +150,8 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
       setError(reason instanceof ControlRouteUnavailableError ? reason : messageOf(reason, t))
     }
     const [settingsView, setSettingsView] = React.useState<PluginSettingsView | undefined>(undefined)
+    const [deviceIdCopied, setDeviceIdCopied] = React.useState(false)
+    const copyDeviceIdTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
     // Inline Sign-In state (folds/unfolds inside the settings card without modal dialog)
     const [signInOpen, setSignInOpen] = React.useState(false)
@@ -804,7 +807,37 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
 
     React.useEffect(() => () => {
       if (logsCopyTimer.current !== undefined) clearTimeout(logsCopyTimer.current)
+      if (copyDeviceIdTimer.current !== undefined) clearTimeout(copyDeviceIdTimer.current)
     }, [])
+
+    const copyDeviceId = async (): Promise<void> => {
+      const value = hostDeviceId.trim()
+      if (value === '') return
+      let copied = false
+      try {
+        if (typeof navigator !== 'undefined' && navigator.clipboard !== undefined && typeof navigator.clipboard.writeText === 'function') {
+          await navigator.clipboard.writeText(value)
+          copied = true
+        } else if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
+          const area = document.createElement('textarea')
+          area.value = value
+          area.style.position = 'fixed'
+          area.style.opacity = '0'
+          document.body?.appendChild(area)
+          area.select()
+          copied = document.execCommand('copy')
+          area.remove()
+        }
+      } catch {
+        copied = false
+      }
+      setDeviceIdCopied(copied)
+      if (copyDeviceIdTimer.current !== undefined) clearTimeout(copyDeviceIdTimer.current)
+      copyDeviceIdTimer.current = setTimeout(() => {
+        copyDeviceIdTimer.current = undefined
+        setDeviceIdCopied(false)
+      }, 1600)
+    }
 
     React.useEffect(() => {
       if (!logsOpen) return
@@ -918,40 +951,7 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
                         : entry.level === 'debug'
                           ? 'dshRemoteLogLine isDebug'
                           : 'dshRemoteLogLine',
-                  }, entry.line))))),
-      association === undefined ? null : React.createElement('div', { className: 'dshRemoteHostControls' },
-        React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
-          React.createElement('div', null,
-            React.createElement('strong', null, t('allowControlCurrentDevice')),
-            React.createElement('p', null, t('thisMachineHost'))),
-          React.createElement('input', {
-            type: 'checkbox', role: 'switch', disabled: busy,
-            'aria-label': t('allowControlCurrentDevice'),
-            checked: hostStatus?.authorized === true,
-            onChange: (event: Event) => void setCurrentDeviceControl((event.target as HTMLInputElement).checked),
-          })),
-        React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
-          React.createElement('div', null,
-            React.createElement('strong', null, t('terminalRemote')),
-            React.createElement('p', null, t('terminalRemoteHint'))),
-          React.createElement('input', {
-            type: 'checkbox', role: 'switch', checked: terminalEnabled,
-            disabled: busy || terminalBusy || !writable, 'aria-label': t('terminalRemote'),
-            onChange: (event: Event) => void setTerminalRemote((event.target as HTMLInputElement).checked),
-          }))),
-      React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
-        React.createElement('div', null,
-          React.createElement('strong', null, t('remoteTools')),
-          React.createElement('p', null, t('remoteToolsHint'))),
-        React.createElement('input', {
-          type: 'checkbox', role: 'switch', checked: remoteToolsEnabled,
-          disabled: remoteToolsBusy || !writable, 'aria-label': t('remoteTools'),
-          onChange: (event: Event) => {
-            const enabled = (event.target as HTMLInputElement).checked
-            setRemoteToolsEnabled(enabled)
-            void setRemoteTools(enabled)
-          },
-        })),
+                  }, entry.line)))))
     )
 
     // The entry style is presentation only, so it lives beside the development
@@ -1031,7 +1031,7 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
       }
     }
 
-    const resetIdentitySetting = React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
+    const resetIdentitySetting = React.createElement('div', { className: 'dshRemoteAuthorizationSetting dshRemoteDangerZone' },
       React.createElement('div', null,
         React.createElement('strong', null, t('resetIdentity')),
         React.createElement('p', null, t('resetIdentityHint'))),
@@ -1072,34 +1072,83 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
           }, t('retryStartup')))
       : null
 
-    // switches instead of inside the Host-facing settings block.
-    const sidebarEntrySetting = React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
-      React.createElement('div', null,
+    const switchToggle = (checked: boolean, disabled: boolean, label: string, onChange: (event: Event) => void): unknown => React.createElement('label', { className: 'dshRemoteToggle' },
+      React.createElement('input', {
+        type: 'checkbox', role: 'switch', checked, disabled,
+        'aria-label': label,
+        onChange,
+      }),
+      React.createElement('span', { className: 'dshRemoteToggleTrack', 'aria-hidden': true }))
+
+    const allowControlSetting = association === undefined
+      ? null
+      : React.createElement('div', { className: 'dshRemoteRow' },
+          React.createElement('div', { className: 'dshRemoteRowText' },
+            React.createElement('strong', null, t('allowControlCurrentDevice')),
+            React.createElement('p', null, t('thisMachineHost'))),
+          switchToggle(
+            hostStatus?.authorized === true,
+            busy,
+            t('allowControlCurrentDevice'),
+            (event: Event) => void setCurrentDeviceControl((event.target as HTMLInputElement).checked),
+          ))
+
+    const terminalSetting = React.createElement('div', { className: 'dshRemoteRow' },
+      React.createElement('div', { className: 'dshRemoteRowText' },
+        React.createElement('strong', null, t('terminalRemote')),
+        React.createElement('p', null, t('terminalRemoteHint'))),
+      switchToggle(
+        terminalEnabled,
+        busy || terminalBusy || !writable,
+        t('terminalRemote'),
+        (event: Event) => void setTerminalRemote((event.target as HTMLInputElement).checked),
+      ))
+
+    const remoteToolsSetting = React.createElement('div', { className: 'dshRemoteRow' },
+      React.createElement('div', { className: 'dshRemoteRowText' },
+        React.createElement('strong', null, t('remoteTools')),
+        React.createElement('p', null, t('remoteToolsHint'))),
+      switchToggle(
+        remoteToolsEnabled,
+        remoteToolsBusy || !writable,
+        t('remoteTools'),
+        (event: Event) => {
+          const enabled = (event.target as HTMLInputElement).checked
+          setRemoteToolsEnabled(enabled)
+          void setRemoteTools(enabled)
+        },
+      ))
+
+    const sidebarEntrySetting = React.createElement('div', { className: 'dshRemoteRow isSegmented' },
+      React.createElement('div', { className: 'dshRemoteRowText' },
         React.createElement('strong', null, t('sidebarEntry')),
         React.createElement('p', null, t('sidebarEntryHint'))),
       React.createElement('div', {
-        className: 'dshRemoteEntryStyleChoices',
+        className: 'dshRemoteSegControl',
         role: 'radiogroup',
         'aria-label': t('sidebarEntry'),
-      }, sidebarEntryChoices.map(choice => React.createElement('button', {
-        key: choice.value,
-        type: 'button',
-        role: 'radio',
-        'aria-checked': sidebarEntry === choice.value,
-        className: sidebarEntry === choice.value ? 'isSelected' : undefined,
-        disabled: sidebarEntryBusy || !writable,
-        onClick: () => void setSidebarEntryStyle(choice.value),
-      }, t(choice.label)))))
+        style: { '--seg-index': sidebarEntry === 'compact' ? '1' : '0' },
+      },
+        React.createElement('span', { className: 'dshRemoteSegThumb', 'aria-hidden': true }),
+        ...sidebarEntryChoices.map(choice => React.createElement('button', {
+          key: choice.value,
+          type: 'button',
+          role: 'radio',
+          'aria-checked': sidebarEntry === choice.value,
+          disabled: sidebarEntryBusy || !writable,
+          onClick: () => void setSidebarEntryStyle(choice.value),
+        }, t(choice.label)))))
 
-    const taskNotificationSetting = React.createElement('div', { className: 'dshRemoteAuthorizationSetting' },
-      React.createElement('div', null,
+    const taskNotificationSetting = React.createElement('div', { className: 'dshRemoteRow' },
+      React.createElement('div', { className: 'dshRemoteRowText' },
         React.createElement('strong', null, t('taskNotifications')),
         React.createElement('p', null, t('taskNotificationsHint'))),
-      React.createElement('input', {
-        type: 'checkbox', role: 'switch', checked: taskNotifications,
-        disabled: taskNotificationsBusy || !writable, 'aria-label': t('taskNotifications'),
-        onChange: (event: Event) => void setTaskNotificationAlerts((event.target as HTMLInputElement).checked),
-      }))
+      switchToggle(
+        taskNotifications,
+        taskNotificationsBusy || !writable,
+        t('taskNotifications'),
+        (event: Event) => void setTaskNotificationAlerts((event.target as HTMLInputElement).checked),
+      ))
 
     const acpEnabledCount = settingsView?.config.acp?.enabled === true
       ? acpBackends.filter(item => item.enabled && acpAvailability[item.id] === true).length
@@ -1401,6 +1450,175 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
                     }, React.createElement('path', { d: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4L16.5 3.5Z' }))))),
     )
 
+    const userIcon = React.createElement('svg', {
+      viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.4,
+      strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
+    },
+      React.createElement('circle', { cx: 8, cy: 5.2, r: 2.6 }),
+      React.createElement('path', { d: 'M2.8 13.2c.8-2.2 2.8-3.4 5.2-3.4s4.4 1.2 5.2 3.4' }))
+
+    const cardHead = (
+      titleKey: 'cardAccount' | 'cardDataSaving' | 'cardPermissions' | 'cardAdvanced',
+      subKey: 'cardAccountSub' | 'cardDataSavingSub' | 'cardPermissionsSub' | 'cardAdvancedSub',
+    ): unknown => React.createElement('div', { className: 'dshRemoteCardHead' },
+      React.createElement('h2', null, t(titleKey)),
+      React.createElement('p', null, t(subKey)))
+
+    const serverDisplay = savedServerUrl ?? serverUrl
+    const accountBlock = React.createElement('div', { className: 'dshRemoteAccountBlock' },
+      React.createElement('div', { className: 'dshRemoteAccountMain' },
+        React.createElement('span', { className: 'dshRemoteAvatar', 'aria-hidden': true }, userIcon),
+        association !== undefined
+          ? React.createElement('div', { className: 'dshRemoteAssociation' },
+              React.createElement('span', null, t(association.account === undefined ? 'authorization' : 'account')),
+              React.createElement('strong', null, association.account === undefined ? t('authorizationComplete') : displayRemoteAccount(association.account)),
+              React.createElement('p', null, association.account === undefined
+                ? serverDisplay
+                : t('authorizedOn', { role: 'Remote', serverUrl: serverDisplay })))
+          : React.createElement('div', { className: 'dshRemoteAccountCopy' },
+              React.createElement('strong', null, hostName || '—'),
+              React.createElement('span', null, serverDisplay))),
+      React.createElement('div', { className: 'dshRemoteAccountTags' },
+        React.createElement('span', { className: `dshRemoteStatusPill ${association !== undefined ? 'isOnline' : 'isOffline'}` },
+          React.createElement('i', { className: 'dshRemoteStatusDot', 'aria-hidden': true }),
+          React.createElement('span', null, association !== undefined ? connectionStatusLabel(hostStatus, t) : t('hostNotReady'))),
+        React.createElement('span', { className: 'dshRemoteMiniBadge' }, t('host'))))
+
+    const infoGrid = React.createElement('div', { className: 'dshRemoteInfoGrid' },
+      React.createElement('div', { className: 'dshRemoteInfoItem' },
+        React.createElement('span', null, t('hostName')),
+        React.createElement('strong', null, hostName || '—')),
+      React.createElement('div', { className: 'dshRemoteInfoItem' },
+        React.createElement('span', null, t('deviceId')),
+        React.createElement('div', { className: 'dshRemoteCopyField' },
+          React.createElement('code', null, hostDeviceId || '—'),
+          React.createElement('button', {
+            type: 'button',
+            className: `dshRemoteCopyBtn${deviceIdCopied ? ' isCopied' : ''}`,
+            disabled: hostDeviceId.trim() === '',
+            onClick: () => void copyDeviceId(),
+          }, t(deviceIdCopied ? 'copied' : 'copy'))),
+        React.createElement('span', {
+          className: 'dshRemoteCopyFeedback',
+          role: 'status',
+          'aria-live': 'polite',
+        }, deviceIdCopied ? t('copied') : '')))
+
+    const connectionBlock = association === undefined
+      ? null
+      : React.createElement(React.Fragment, null,
+          React.createElement('div', { className: 'dshRemoteConnection', 'aria-live': 'polite' },
+            React.createElement('div', { className: 'dshRemoteConnectionSummary' },
+              React.createElement('span', null, t('connection')),
+              React.createElement('strong', null,
+                React.createElement('span', {
+                  className: `dshRemoteConnectionDot${connectionStatusClass(hostStatus)}`,
+                  'aria-hidden': true,
+                }),
+                connectionStatusLabel(hostStatus, t)),
+              React.createElement('p', null, hostStatus === undefined
+                ? t('checkingConnection')
+                : hostStatus.lastActiveAt === undefined
+                  ? t('neverConnected')
+                  : t('lastActive', { time: formatLocalTime(hostStatus.lastActiveAt) }))),
+            reconnectButton),
+          hostStatus?.authorized && !hostStatus.accountRequired ? React.createElement(ServerNotice, {
+            scope: 'host',
+            offline: !hostStatus.online,
+            connecting: !hostStatus.online && hostStatus.reconnecting && hostStatus.error === undefined,
+            linked: (hostStatus.connectedClients?.length ?? 0) > 0,
+            expiresAt: hostStatus.recoveryExpiresAt, t,
+          }) : null,
+          hostStatus?.error === undefined || hostStatus.online || (hostStatus.reconnecting && hostStatus.error === 'CONNECTION_FAILED')
+            ? null
+            : React.createElement('p', { className: 'dshRemoteConnectionIssue', role: 'status' }, connectionErrorMessage(hostStatus.error, t)))
+
+    const unassociatedIssue = association === undefined
+      && hostStatus?.error !== undefined && !hostStatus.online && !hostStatus.accountRequired
+      && !(hostStatus.reconnecting && hostStatus.error === 'CONNECTION_FAILED')
+      ? React.createElement('div', { className: 'dshRemoteConnectionIssue', role: 'status' },
+          React.createElement('p', null, connectionErrorMessage(hostStatus.error, t)), reconnectButton)
+      : null
+
+    const signInFooter = association === undefined
+      ? React.createElement('div', { className: 'dshRemoteSettingsSignIn' },
+          React.createElement('p', { className: 'dshRemoteSettingsState' }, t('authorizeFromRemote')),
+          React.createElement('button', {
+            type: 'button',
+            className: signInOpen ? 'dshRemoteDiscard' : 'dshRemoteSave',
+            disabled: busy || resetBusy || retryStartupBusy || !loaded || settingsView?.startupError !== undefined,
+            'aria-expanded': signInOpen,
+            'aria-controls': 'dsh-remote-inline-signin',
+            onClick: () => {
+              setError(undefined)
+              setSignInOpen(current => !current)
+            },
+          }, t(signInOpen ? 'close' : 'signInAccount')))
+      : null
+
+    const accountCard = React.createElement('section', { className: 'dshRemoteSettingsCard' },
+      cardHead('cardAccount', 'cardAccountSub'),
+      accountBlock,
+      infoGrid,
+      connectionBlock,
+      unassociatedIssue,
+      signInFooter,
+      inlineSignIn)
+
+    const dataSavingCard = React.createElement('section', { className: 'dshRemoteSettingsCard' },
+      cardHead('cardDataSaving', 'cardDataSavingSub'),
+      React.createElement(DataSavingSwitch, {
+        control: props.control,
+        t,
+        disabled: busy,
+        readOnly: !writable,
+        onChanged: (view: PluginSettingsView) => applyView(view),
+      }),
+      React.createElement('hr', { className: 'dshRemoteDivider' }),
+      React.createElement(ForceRelaySwitch, {
+        control: props.control,
+        t,
+        disabled: busy,
+        readOnly: !writable,
+        onChanged: (view: PluginSettingsView) => applyView(view),
+      }))
+
+    const permissionsCard = React.createElement('section', { className: 'dshRemoteSettingsCard' },
+      cardHead('cardPermissions', 'cardPermissionsSub'),
+      React.createElement('div', { className: 'dshRemoteRows' },
+        allowControlSetting,
+        terminalSetting,
+        remoteToolsSetting,
+        taskNotificationSetting,
+        sidebarEntrySetting))
+
+    const advancedCard = React.createElement('section', { className: 'dshRemoteSettingsCard' },
+      cardHead('cardAdvanced', 'cardAdvancedSub'),
+      React.createElement('div', { className: 'dshRemoteAdvancedSections' },
+        acpSetting,
+        React.createElement(ModelSharingSection, {
+          control: props.control,
+          t,
+          available: writable,
+        }),
+        developmentSetting,
+        resetIdentitySetting),
+      !writable ? React.createElement('p', { className: 'dshRemoteError' }, t('readOnly')) : null)
+
+    const settingsFooter = association !== undefined || error !== undefined || notice !== undefined
+      ? React.createElement('div', { className: 'dshRemoteSettingsFooter' },
+          React.createElement('p', {
+            className: error !== undefined ? 'dshRemoteError' : 'dshRemoteNotice',
+            role: error !== undefined ? 'alert' : 'status',
+          }, error ?? (notice === undefined ? '' : t(notice.key, notice.params))),
+          association !== undefined ? React.createElement('button', {
+            type: 'button',
+            className: 'dshRemoteDiscard',
+            disabled: busy || !writable,
+            onClick: () => void logout(),
+          }, t(busy ? 'signingOut' : 'signOut')) : null)
+      : null
+
     return React.createElement(props.view === 'page' ? 'div' : 'li', {
       className: `dshRemotePluginCard${open ? ' isOpen' : ''}${props.view === 'page' ? ' dshRemotePluginModern' : ''}`,
       ...(props.view === 'page' ? { 'data-dsh-remote-settings': '' } : {}),
@@ -1432,127 +1650,13 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
       !open ? null : React.createElement('div', { className: 'dshRemotePluginCardBody' },
         !loaded
           ? React.createElement('p', { className: 'dshRemoteSettingsState' }, error ?? t('loadingSettings'))
-          : association !== undefined
-            ? React.createElement('div', { className: 'dshRemoteSettings' },
-              React.createElement('div', { className: 'dshRemoteSettingsTop' },
-                React.createElement('div', { className: 'dshRemoteAssociation' },
-                  React.createElement('span', null, t(association.account === undefined ? 'authorization' : 'account')),
-                  React.createElement('strong', null, association.account === undefined ? t('authorizationComplete') : displayRemoteAccount(association.account)),
-                  React.createElement('p', null, association.account === undefined
-                    ? serverUrl
-                    : t('authorizedOn', { role: 'Remote', serverUrl })))),
-              React.createElement('div', { className: 'dshRemoteHostIdentity' },
-                React.createElement('div', null,
-                  React.createElement('span', null, t('hostName')),
-                  React.createElement('strong', null, hostName || '—')),
-                React.createElement('div', null,
-                  React.createElement('span', null, t('deviceId')),
-                  React.createElement('code', null, hostDeviceId || '—'))),
+          : React.createElement('div', { className: 'dshRemoteSettings' },
               startupErrorBanner,
-              developmentSetting,
-              React.createElement(DataSavingSwitch, {
-                control: props.control,
-                t,
-                disabled: busy || !writable,
-                onChanged: (view: PluginSettingsView) => applyView(view),
-              }),
-              sidebarEntrySetting,
-              taskNotificationSetting,
-              acpSetting,
-              React.createElement(ModelSharingSection, {
-                control: props.control,
-                t,
-                available: writable,
-              }),
-              React.createElement('div', { className: 'dshRemoteConnection', 'aria-live': 'polite' },
-                React.createElement('div', { className: 'dshRemoteConnectionSummary' },
-                  React.createElement('span', null, t('connection')),
-                  React.createElement('strong', null,
-                    React.createElement('span', {
-                      className: `dshRemoteConnectionDot${connectionStatusClass(hostStatus)}`,
-                      'aria-hidden': true,
-                    }),
-                    connectionStatusLabel(hostStatus, t)),
-                  React.createElement('p', null, hostStatus === undefined
-                    ? t('checkingConnection')
-                    : hostStatus.lastActiveAt === undefined
-                      ? t('neverConnected')
-                      : t('lastActive', { time: formatLocalTime(hostStatus.lastActiveAt) }))),
-                reconnectButton),
-              hostStatus?.authorized && !hostStatus.accountRequired ? React.createElement(ServerNotice, {
-                scope: 'host',
-                offline: !hostStatus.online,
-                connecting: !hostStatus.online && hostStatus.reconnecting && hostStatus.error === undefined,
-                linked: (hostStatus.connectedClients?.length ?? 0) > 0,
-                expiresAt: hostStatus.recoveryExpiresAt, t,
-              }) : null,
-              hostStatus?.error === undefined || hostStatus.online || (hostStatus.reconnecting && hostStatus.error === 'CONNECTION_FAILED')
-                ? null
-                : React.createElement('p', { className: 'dshRemoteConnectionIssue', role: 'status' }, connectionErrorMessage(hostStatus.error, t)),
-              !writable ? React.createElement('p', { className: 'dshRemoteError' }, t('readOnly')) : null,
-              resetIdentitySetting,
-              React.createElement('div', { className: 'dshRemoteSettingsFooter' },
-                React.createElement('p', {
-                  className: error !== undefined ? 'dshRemoteError' : 'dshRemoteNotice',
-                  role: error !== undefined ? 'alert' : 'status',
-                }, error ?? (notice === undefined ? '' : t(notice.key, notice.params))),
-                React.createElement('button', {
-                  type: 'button',
-                  className: 'dshRemoteDiscard',
-                  disabled: busy || !writable,
-                  onClick: () => void logout(),
-                }, t(busy ? 'signingOut' : 'signOut'))),
-              inlineSignIn)
-            : React.createElement('div', { className: 'dshRemoteSettings' },
-              startupErrorBanner,
-              hostStatus?.error !== undefined && !hostStatus.online && !hostStatus.accountRequired
-                && !(hostStatus.reconnecting && hostStatus.error === 'CONNECTION_FAILED')
-                ? React.createElement('div', { className: 'dshRemoteConnectionIssue', role: 'status' },
-                  React.createElement('p', null, connectionErrorMessage(hostStatus.error, t)), reconnectButton)
-                : null,
-              React.createElement('div', { className: 'dshRemoteHostIdentity' },
-                React.createElement('div', null,
-                  React.createElement('span', null, t('hostName')),
-                  React.createElement('strong', null, hostName || '—')),
-                React.createElement('div', null,
-                  React.createElement('span', null, t('deviceId')),
-                  React.createElement('code', null, hostDeviceId || '—'))),
-              developmentSetting,
-              React.createElement(DataSavingSwitch, {
-                control: props.control,
-                t,
-                disabled: busy || !writable,
-                onChanged: (view: PluginSettingsView) => applyView(view),
-              }),
-              sidebarEntrySetting,
-              taskNotificationSetting,
-              acpSetting,
-              React.createElement(ModelSharingSection, {
-                control: props.control,
-                t,
-                available: writable,
-              }),
-              resetIdentitySetting,
-              React.createElement('div', { className: 'dshRemoteSettingsSignIn' },
-                React.createElement('p', { className: 'dshRemoteSettingsState' }, t('authorizeFromRemote')),
-                React.createElement('button', {
-                  type: 'button',
-                  className: signInOpen ? 'dshRemoteDiscard' : 'dshRemoteSave',
-                  disabled: busy || resetBusy || retryStartupBusy || !loaded || settingsView?.startupError !== undefined,
-                  'aria-expanded': signInOpen,
-                  'aria-controls': 'dsh-remote-inline-signin',
-                  onClick: () => {
-                    setError(undefined)
-                    setSignInOpen(current => !current)
-                  },
-                }, t(signInOpen ? 'close' : 'signInAccount'))),
-              inlineSignIn,
-              !writable ? React.createElement('p', { className: 'dshRemoteError' }, t('readOnly')) : null,
-              error !== undefined || notice !== undefined ? React.createElement('div', { className: 'dshRemoteSettingsFooter' },
-                React.createElement('p', {
-                  className: error !== undefined ? 'dshRemoteError' : 'dshRemoteNotice',
-                  role: error !== undefined ? 'alert' : 'status',
-                }, error ?? t(notice!.key, notice!.params))) : null)))
+              accountCard,
+              dataSavingCard,
+              permissionsCard,
+              advancedCard,
+              settingsFooter)))
   }
 
   return RemotePluginOptions

@@ -1853,6 +1853,43 @@ If a code was sent, recover the original submission without changing it.`,
     dataSavingGo: "Go",
     dataSavingPro: "Pro",
     dataSavingSaved: "Data saving mode saved. Applies immediately.",
+    dataSavingSaving: "Saving\u2026",
+    dataSavingApplied: "Live now",
+    dataSavingFailed: "Save failed",
+    dataSavingReadOnly: "Read-only",
+    dataSavingGroup: "Data saving mode",
+    dataSavingSummaryOffTitle: "Off",
+    dataSavingSummaryOffDesc: "Full history with no extra trimming.",
+    dataSavingSummaryGoTitle: "Go",
+    dataSavingSummaryGoDesc: "Keeps recent turns and compresses large tool payloads.",
+    dataSavingSummaryProTitle: "Pro",
+    dataSavingSummaryProDesc: "Go rules plus hidden reasoning in history.",
+    dataSavingChipFullHistory: "Full history",
+    dataSavingChipNoTrim: "No extra trimming",
+    dataSavingChipRecent: "First screen 30",
+    dataSavingChipCompactTools: "Compact tool output",
+    dataSavingChipKeepUi: "Keep images & cards",
+    dataSavingChipFilterReasoning: "Trim historical reasoning",
+    dataSavingChipLiveStream: "Live stream intact",
+    forceRelay: "Force relay transport",
+    forceRelayHint: "Route all Remote connections through the Server relay and ignore WebRTC offers. Applies immediately and reconnects the Host.",
+    cardAccount: "Account & connection",
+    cardAccountSub: "Current account and this Host connection state.",
+    cardDataSaving: "Performance & data saving",
+    cardDataSavingSub: "Control payload size from Host to remote clients.",
+    cardPermissions: "Remote permissions & interface",
+    cardPermissionsSub: "Control remote capabilities and sidebar entry style.",
+    cardAdvanced: "Backends & advanced",
+    cardAdvancedSub: "Agent backends, model sharing, debug logs and danger zone.",
+    copy: "Copy",
+    copied: "Copied",
+    localControlAndDataSaving: "Local control & data saving",
+    localControlAndDataSavingHint: "Host status and default behavior for remote access.",
+    hostReady: "Ready for remote control",
+    hostNotReady: "Not authorized for remote control",
+    allowControlHint: "When off, other devices cannot connect to this computer.",
+    connectedDevices: "Connected devices",
+    connectedDevicesHint: "{count} devices are controlling this computer.",
     sidebarEntry: "Sidebar entry",
     sidebarEntryHint: "Standard keeps the Remote button in the sidebar footer. Compact moves it to the account row: an icon locally, or the Host name and Exit when remote. Toggling applies immediately.",
     sidebarEntryStandard: "Standard",
@@ -2332,6 +2369,43 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     dataSavingGo: "Go \u7701\u6D41",
     dataSavingPro: "Pro \u6DF1\u5EA6\u7701\u6D41",
     dataSavingSaved: "\u7701\u6D41\u6A21\u5F0F\u5DF2\u4FDD\u5B58\uFF0C\u7ACB\u5373\u751F\u6548\u3002",
+    dataSavingSaving: "\u4FDD\u5B58\u4E2D\u2026",
+    dataSavingApplied: "\u5DF2\u5B9E\u65F6\u751F\u6548",
+    dataSavingFailed: "\u4FDD\u5B58\u5931\u8D25",
+    dataSavingReadOnly: "\u53EA\u8BFB",
+    dataSavingGroup: "\u4F20\u8F93\u7701\u6D41\u6A21\u5F0F",
+    dataSavingSummaryOffTitle: "\u5173\u95ED\u6863",
+    dataSavingSummaryOffDesc: "\u4FDD\u6301\u5B8C\u6574\u5386\u53F2\uFF0C\u4E0D\u505A\u989D\u5916\u88C1\u526A\u3002",
+    dataSavingSummaryGoTitle: "Go \u7701\u6D41",
+    dataSavingSummaryGoDesc: "\u4FDD\u7559\u6700\u8FD1\u8F6E\u6B21\uFF0C\u538B\u7F29\u5927\u5757\u5DE5\u5177\u8F7D\u8377\u3002",
+    dataSavingSummaryProTitle: "Pro \u6DF1\u5EA6\u7701\u6D41",
+    dataSavingSummaryProDesc: "\u5728 Go \u57FA\u7840\u4E0A\u9690\u85CF\u5386\u53F2\u601D\u8003\u8FC7\u7A0B\u3002",
+    dataSavingChipFullHistory: "\u5B8C\u6574\u5386\u53F2",
+    dataSavingChipNoTrim: "\u65E0\u989D\u5916\u88C1\u526A",
+    dataSavingChipRecent: "\u9996\u5C4F 30 \u6761",
+    dataSavingChipCompactTools: "\u538B\u7F29\u5927\u5DE5\u5177",
+    dataSavingChipKeepUi: "\u4FDD\u7559\u56FE\u7247\u4E0E\u5361\u7247",
+    dataSavingChipFilterReasoning: "\u8FC7\u6EE4\u5386\u53F2\u601D\u8003",
+    dataSavingChipLiveStream: "\u5B9E\u65F6\u6D41\u539F\u6837",
+    forceRelay: "\u5F3A\u5236\u4E2D\u7EE7\u4F20\u8F93",
+    forceRelayHint: "\u5F3A\u5236\u6240\u6709\u8FDE\u63A5\u7ECF\u8FC7\u670D\u52A1\u5668\u4E2D\u7EE7\u5E76\u5FFD\u7565 WebRTC \u76F4\u8FDE\u3002\u4FDD\u5B58\u540E\u7ACB\u5373\u751F\u6548\u5E76\u91CD\u8FDE Host\u3002",
+    cardAccount: "\u8D26\u53F7\u4E0E\u8FDE\u63A5",
+    cardAccountSub: "\u5F53\u524D\u8D26\u53F7\u4E0E\u8FD9\u53F0 Host \u7684\u8FDE\u63A5\u72B6\u6001\u3002",
+    cardDataSaving: "\u6027\u80FD\u4E0E\u4F20\u8F93\u7701\u6D41",
+    cardDataSavingSub: "\u63A7\u5236 Host \u53D1\u5F80\u8FDC\u7AEF\u7684\u8F7D\u8377\u5927\u5C0F\u3002",
+    cardPermissions: "\u8FDC\u7A0B\u6743\u9650\u4E0E\u754C\u9762",
+    cardPermissionsSub: "\u63A7\u5236\u8FDC\u7AEF\u53EF\u4EE5\u6267\u884C\u7684\u64CD\u4F5C\u548C\u4FA7\u8FB9\u680F\u5165\u53E3\u6837\u5F0F\u3002",
+    cardAdvanced: "\u540E\u7AEF\u4E0E\u9AD8\u7EA7",
+    cardAdvancedSub: "Agent \u540E\u7AEF\u3001\u6A21\u578B\u5171\u4EAB\u3001\u8C03\u8BD5\u65E5\u5FD7\u4E0E\u5371\u9669\u64CD\u4F5C\u3002",
+    copy: "\u590D\u5236",
+    copied: "\u5DF2\u590D\u5236",
+    localControlAndDataSaving: "\u672C\u673A\u63A7\u5236\u4E0E\u7701\u6D41",
+    localControlAndDataSavingHint: "\u672C\u673A Host \u72B6\u6001\u4E0E\u8FDC\u7A0B\u8BBF\u95EE\u7684\u9ED8\u8BA4\u884C\u4E3A\u3002",
+    hostReady: "\u53EF\u88AB\u8FDC\u7A0B\u63A7\u5236",
+    hostNotReady: "\u5C1A\u672A\u6388\u6743\u8FDC\u7A0B\u63A7\u5236",
+    allowControlHint: "\u5173\u95ED\u540E\uFF0C\u5176\u4ED6\u8BBE\u5907\u65E0\u6CD5\u8FDE\u63A5\u8FD9\u53F0\u7535\u8111\u3002",
+    connectedDevices: "\u5DF2\u8FDE\u63A5\u8BBE\u5907",
+    connectedDevicesHint: "\u5F53\u524D\u6709 {count} \u53F0\u8BBE\u5907\u6B63\u5728\u63A7\u5236\u672C\u673A\u3002",
     sidebarEntry: "\u4FA7\u680F\u5165\u53E3\u6837\u5F0F",
     sidebarEntryHint: "\u6807\u51C6\uFF1A\u6309\u94AE\u4F4D\u4E8E\u4FA7\u680F\u5E95\u90E8\uFF1B\u7B80\u6D01\uFF1A\u6309\u94AE\u6536\u8FDB\u8D26\u53F7\u884C\u3002",
     sidebarEntryStandard: "\u6807\u51C6",
@@ -2811,6 +2885,43 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     dataSavingGo: "Go",
     dataSavingPro: "Pro",
     dataSavingSaved: "\u0420\u0435\u0436\u0438\u043C \u044D\u043A\u043E\u043D\u043E\u043C\u0438\u0438 \u0442\u0440\u0430\u0444\u0438\u043A\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D \u0438 \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443.",
+    dataSavingSaving: "\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435\u2026",
+    dataSavingApplied: "\u041F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u043E \u0441\u0440\u0430\u0437\u0443",
+    dataSavingFailed: "\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F",
+    dataSavingReadOnly: "\u0422\u043E\u043B\u044C\u043A\u043E \u0447\u0442\u0435\u043D\u0438\u0435",
+    dataSavingGroup: "\u0420\u0435\u0436\u0438\u043C \u044D\u043A\u043E\u043D\u043E\u043C\u0438\u0438 \u0442\u0440\u0430\u0444\u0438\u043A\u0430",
+    dataSavingSummaryOffTitle: "\u0412\u044B\u043A\u043B.",
+    dataSavingSummaryOffDesc: "\u041F\u043E\u043B\u043D\u0430\u044F \u0438\u0441\u0442\u043E\u0440\u0438\u044F \u0431\u0435\u0437 \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0439 \u043E\u0431\u0440\u0435\u0437\u043A\u0438.",
+    dataSavingSummaryGoTitle: "Go",
+    dataSavingSummaryGoDesc: "\u041E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 \u0445\u043E\u0434\u044B \u0438 \u0441\u0436\u0438\u043C\u0430\u0435\u0442 \u0431\u043E\u043B\u044C\u0448\u0438\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u043E\u0432.",
+    dataSavingSummaryProTitle: "Pro",
+    dataSavingSummaryProDesc: "\u041F\u0440\u0430\u0432\u0438\u043B\u0430 Go \u043F\u043B\u044E\u0441 \u0441\u043A\u0440\u044B\u0442\u0438\u0435 \u0440\u0430\u0441\u0441\u0443\u0436\u0434\u0435\u043D\u0438\u0439 \u0432 \u0438\u0441\u0442\u043E\u0440\u0438\u0438.",
+    dataSavingChipFullHistory: "\u041F\u043E\u043B\u043D\u0430\u044F \u0438\u0441\u0442\u043E\u0440\u0438\u044F",
+    dataSavingChipNoTrim: "\u0411\u0435\u0437 \u0434\u043E\u043F. \u043E\u0431\u0440\u0435\u0437\u043A\u0438",
+    dataSavingChipRecent: "\u041F\u0435\u0440\u0432\u044B\u0435 30 \u0437\u0430\u043F\u0438\u0441\u0435\u0439",
+    dataSavingChipCompactTools: "\u0421\u0436\u0430\u0442\u0438\u0435 \u0434\u0430\u043D\u043D\u044B\u0445 \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u043E\u0432",
+    dataSavingChipKeepUi: "\u0421\u043E\u0445\u0440\u0430\u043D\u044F\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F \u0438 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438",
+    dataSavingChipFilterReasoning: "\u0421\u043A\u0440\u044B\u0442\u044C \u0440\u0430\u0441\u0441\u0443\u0436\u0434\u0435\u043D\u0438\u044F \u0432 \u0438\u0441\u0442\u043E\u0440\u0438\u0438",
+    dataSavingChipLiveStream: "\u041F\u043E\u0442\u043E\u043A \u0432 \u0440\u0435\u0430\u043B\u044C\u043D\u043E\u043C \u0432\u0440\u0435\u043C\u0435\u043D\u0438 \u0431\u0435\u0437 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0439",
+    forceRelay: "\u041F\u0440\u0438\u043D\u0443\u0434\u0438\u0442\u0435\u043B\u044C\u043D\u0430\u044F \u0440\u0435\u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0438\u044F",
+    forceRelayHint: "\u041D\u0430\u043F\u0440\u0430\u0432\u043B\u044F\u0442\u044C \u0432\u0441\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F Remote \u0447\u0435\u0440\u0435\u0437 \u0440\u0435\u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0442\u043E\u0440 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0438 \u0438\u0433\u043D\u043E\u0440\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043F\u0440\u0435\u0434\u043B\u043E\u0436\u0435\u043D\u0438\u044F WebRTC. \u041F\u0440\u0438\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443 \u0441 \u043F\u0435\u0440\u0435\u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435\u043C \u0445\u043E\u0441\u0442\u0430.",
+    cardAccount: "\u0410\u043A\u043A\u0430\u0443\u043D\u0442 \u0438 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435",
+    cardAccountSub: "\u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u0430\u043A\u043A\u0430\u0443\u043D\u0442 \u0438 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u044D\u0442\u043E\u0433\u043E \u0445\u043E\u0441\u0442\u0430.",
+    cardDataSaving: "\u041F\u0440\u043E\u0438\u0437\u0432\u043E\u0434\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C \u0438 \u044D\u043A\u043E\u043D\u043E\u043C\u0438\u044F \u0442\u0440\u0430\u0444\u0438\u043A\u0430",
+    cardDataSavingSub: "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0440\u0430\u0437\u043C\u0435\u0440\u043E\u043C \u0434\u0430\u043D\u043D\u044B\u0445 \u043E\u0442 \u0445\u043E\u0441\u0442\u0430 \u043A \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u043C \u043A\u043B\u0438\u0435\u043D\u0442\u0430\u043C.",
+    cardPermissions: "\u0423\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F \u0438 \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441",
+    cardPermissionsSub: "\u0423\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0432\u043E\u0437\u043C\u043E\u0436\u043D\u043E\u0441\u0442\u044F\u043C\u0438 Remote \u0438 \u0441\u0442\u0438\u043B\u0435\u043C \u043A\u043D\u043E\u043F\u043A\u0438 \u043D\u0430 \u0431\u043E\u043A\u043E\u0432\u043E\u0439 \u043F\u0430\u043D\u0435\u043B\u0438.",
+    cardAdvanced: "\u0411\u044D\u043A\u0435\u043D\u0434\u044B \u0438 \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u043E",
+    cardAdvancedSub: "\u0411\u044D\u043A\u0435\u043D\u0434\u044B \u0430\u0433\u0435\u043D\u0442\u043E\u0432, \u043E\u0431\u0449\u0438\u0439 \u0434\u043E\u0441\u0442\u0443\u043F \u043A \u043C\u043E\u0434\u0435\u043B\u044F\u043C, \u043E\u0442\u043B\u0430\u0434\u043E\u0447\u043D\u044B\u0439 \u0436\u0443\u0440\u043D\u0430\u043B \u0438 \u043E\u043F\u0430\u0441\u043D\u0430\u044F \u0437\u043E\u043D\u0430.",
+    copy: "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C",
+    copied: "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E",
+    localControlAndDataSaving: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u043E\u0435 \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u0438 \u044D\u043A\u043E\u043D\u043E\u043C\u0438\u044F \u0442\u0440\u0430\u0444\u0438\u043A\u0430",
+    localControlAndDataSavingHint: "\u0421\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435 \u0445\u043E\u0441\u0442\u0430 \u0438 \u043F\u043E\u0432\u0435\u0434\u0435\u043D\u0438\u0435 \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u043E\u0433\u043E \u0434\u043E\u0441\u0442\u0443\u043F\u0430 \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E.",
+    hostReady: "\u0413\u043E\u0442\u043E\u0432 \u043A \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u043E\u043C\u0443 \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u044E",
+    hostNotReady: "\u0423\u0434\u0430\u043B\u0451\u043D\u043D\u043E\u0435 \u0443\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u0438\u0435 \u043D\u0435 \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u043E\u0432\u0430\u043D\u043E",
+    allowControlHint: "\u0415\u0441\u043B\u0438 \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u043E, \u0434\u0440\u0443\u0433\u0438\u0435 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430 \u043D\u0435 \u043C\u043E\u0433\u0443\u0442 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u044C\u0441\u044F \u043A \u044D\u0442\u043E\u043C\u0443 \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440\u0443.",
+    connectedDevices: "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0451\u043D\u043D\u044B\u0435 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430",
+    connectedDevicesHint: "\u0421\u0435\u0439\u0447\u0430\u0441 \u044D\u0442\u043E\u0442 \u043A\u043E\u043C\u043F\u044C\u044E\u0442\u0435\u0440 \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u0438\u0440\u0443\u044E\u0442 \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432: {count}.",
     sidebarEntry: "\u041A\u043D\u043E\u043F\u043A\u0430 \u043D\u0430 \u0431\u043E\u043A\u043E\u0432\u043E\u0439 \u043F\u0430\u043D\u0435\u043B\u0438",
     sidebarEntryHint: "\xAB\u0421\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u0439\xBB \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442 \u043A\u043D\u043E\u043F\u043A\u0443 Remote \u0432\u043D\u0438\u0437\u0443 \u0431\u043E\u043A\u043E\u0432\u043E\u0439 \u043F\u0430\u043D\u0435\u043B\u0438. \xAB\u041A\u043E\u043C\u043F\u0430\u043A\u0442\u043D\u044B\u0439\xBB \u043F\u0435\u0440\u0435\u043D\u043E\u0441\u0438\u0442 \u0435\u0451 \u0432 \u0441\u0442\u0440\u043E\u043A\u0443 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430: \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u043E \u2014 \u0437\u043D\u0430\u0447\u043E\u043A, \u043F\u0440\u0438 \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u043E\u043C \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0438 \u2014 \u0438\u043C\u044F \u0445\u043E\u0441\u0442\u0430 \u0438 \xAB\u0412\u044B\u0439\u0442\u0438\xBB. \u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443.",
     sidebarEntryStandard: "\u0421\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u0439",
@@ -3290,6 +3401,43 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     dataSavingGo: "Go",
     dataSavingPro: "Pro",
     dataSavingSaved: "\u0420\u0435\u0436\u0438\u043C \u0435\u043A\u043E\u043D\u043E\u043C\u0456\u0457 \u0442\u0440\u0430\u0444\u0456\u043A\u0443 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E \u0439 \u0437\u0430\u0441\u0442\u043E\u0441\u043E\u0432\u0430\u043D\u043E \u043E\u0434\u0440\u0430\u0437\u0443.",
+    dataSavingSaving: "\u0417\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043D\u044F\u2026",
+    dataSavingApplied: "\u0417\u0430\u0441\u0442\u043E\u0441\u043E\u0432\u0430\u043D\u043E \u043E\u0434\u0440\u0430\u0437\u0443",
+    dataSavingFailed: "\u041F\u043E\u043C\u0438\u043B\u043A\u0430 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043D\u044F",
+    dataSavingReadOnly: "\u041B\u0438\u0448\u0435 \u0447\u0438\u0442\u0430\u043D\u043D\u044F",
+    dataSavingGroup: "\u0420\u0435\u0436\u0438\u043C \u0435\u043A\u043E\u043D\u043E\u043C\u0456\u0457 \u0442\u0440\u0430\u0444\u0456\u043A\u0443",
+    dataSavingSummaryOffTitle: "\u0412\u0438\u043C\u043A.",
+    dataSavingSummaryOffDesc: "\u041F\u043E\u0432\u043D\u0430 \u0456\u0441\u0442\u043E\u0440\u0456\u044F \u0431\u0435\u0437 \u0434\u043E\u0434\u0430\u0442\u043A\u043E\u0432\u043E\u0433\u043E \u043E\u0431\u0440\u0456\u0437\u0430\u043D\u043D\u044F.",
+    dataSavingSummaryGoTitle: "Go",
+    dataSavingSummaryGoDesc: "\u0417\u0430\u043B\u0438\u0448\u0430\u0454 \u043E\u0441\u0442\u0430\u043D\u043D\u0456 \u0445\u043E\u0434\u0438 \u0439 \u0441\u0442\u0438\u0441\u043A\u0430\u0454 \u0432\u0435\u043B\u0438\u043A\u0456 \u0434\u0430\u043D\u0456 \u0456\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u0456\u0432.",
+    dataSavingSummaryProTitle: "Pro",
+    dataSavingSummaryProDesc: "\u041F\u0440\u0430\u0432\u0438\u043B\u0430 Go \u043F\u043B\u044E\u0441 \u043F\u0440\u0438\u0445\u043E\u0432\u0443\u0432\u0430\u043D\u043D\u044F \u043C\u0456\u0440\u043A\u0443\u0432\u0430\u043D\u044C \u0432 \u0456\u0441\u0442\u043E\u0440\u0456\u0457.",
+    dataSavingChipFullHistory: "\u041F\u043E\u0432\u043D\u0430 \u0456\u0441\u0442\u043E\u0440\u0456\u044F",
+    dataSavingChipNoTrim: "\u0411\u0435\u0437 \u0434\u043E\u0434. \u043E\u0431\u0440\u0456\u0437\u0430\u043D\u043D\u044F",
+    dataSavingChipRecent: "\u041F\u0435\u0440\u0448\u0456 30 \u0437\u0430\u043F\u0438\u0441\u0456\u0432",
+    dataSavingChipCompactTools: "\u0421\u0442\u0438\u0441\u043D\u0435\u043D\u043D\u044F \u0434\u0430\u043D\u0438\u0445 \u0456\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u0456\u0432",
+    dataSavingChipKeepUi: "\u0417\u0431\u0435\u0440\u0456\u0433\u0430\u0442\u0438 \u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u043D\u044F \u0439 \u043A\u0430\u0440\u0442\u043A\u0438",
+    dataSavingChipFilterReasoning: "\u041F\u0440\u0438\u0445\u043E\u0432\u0430\u0442\u0438 \u043C\u0456\u0440\u043A\u0443\u0432\u0430\u043D\u043D\u044F \u0432 \u0456\u0441\u0442\u043E\u0440\u0456\u0457",
+    dataSavingChipLiveStream: "\u041F\u043E\u0442\u0456\u043A \u0443 \u0440\u0435\u0430\u043B\u044C\u043D\u043E\u043C\u0443 \u0447\u0430\u0441\u0456 \u0431\u0435\u0437 \u0437\u043C\u0456\u043D",
+    forceRelay: "\u041F\u0440\u0438\u043C\u0443\u0441\u043E\u0432\u0430 \u0440\u0435\u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0446\u0456\u044F",
+    forceRelayHint: "\u0421\u043F\u0440\u044F\u043C\u043E\u0432\u0443\u0432\u0430\u0442\u0438 \u0432\u0441\u0456 \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F Remote \u0447\u0435\u0440\u0435\u0437 \u0440\u0435\u0442\u0440\u0430\u043D\u0441\u043B\u044F\u0442\u043E\u0440 \u0441\u0435\u0440\u0432\u0435\u0440\u0430 \u0439 \u0456\u0433\u043D\u043E\u0440\u0443\u0432\u0430\u0442\u0438 \u043F\u0440\u043E\u043F\u043E\u0437\u0438\u0446\u0456\u0457 WebRTC. \u0417\u0430\u0441\u0442\u043E\u0441\u043E\u0432\u0443\u0454\u0442\u044C\u0441\u044F \u043E\u0434\u0440\u0430\u0437\u0443 \u0437 \u043F\u0435\u0440\u0435\u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F\u043C \u0445\u043E\u0441\u0442\u0430.",
+    cardAccount: "\u041E\u0431\u043B\u0456\u043A\u043E\u0432\u0438\u0439 \u0437\u0430\u043F\u0438\u0441 \u0456 \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F",
+    cardAccountSub: "\u041F\u043E\u0442\u043E\u0447\u043D\u0438\u0439 \u043E\u0431\u043B\u0456\u043A\u043E\u0432\u0438\u0439 \u0437\u0430\u043F\u0438\u0441 \u0456 \u0441\u0442\u0430\u043D \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043D\u044F \u0446\u044C\u043E\u0433\u043E \u0445\u043E\u0441\u0442\u0430.",
+    cardDataSaving: "\u041F\u0440\u043E\u0434\u0443\u043A\u0442\u0438\u0432\u043D\u0456\u0441\u0442\u044C \u0456 \u0435\u043A\u043E\u043D\u043E\u043C\u0456\u044F \u0442\u0440\u0430\u0444\u0456\u043A\u0443",
+    cardDataSavingSub: "\u041A\u0435\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0440\u043E\u0437\u043C\u0456\u0440\u043E\u043C \u0434\u0430\u043D\u0438\u0445 \u0432\u0456\u0434 \u0445\u043E\u0441\u0442\u0430 \u0434\u043E \u0432\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u0438\u0445 \u043A\u043B\u0456\u0454\u043D\u0442\u0456\u0432.",
+    cardPermissions: "\u0412\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u0456 \u0434\u043E\u0437\u0432\u043E\u043B\u0438 \u0439 \u0456\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441",
+    cardPermissionsSub: "\u041A\u0435\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u043C\u043E\u0436\u043B\u0438\u0432\u043E\u0441\u0442\u044F\u043C\u0438 Remote \u0456 \u0441\u0442\u0438\u043B\u0435\u043C \u043A\u043D\u043E\u043F\u043A\u0438 \u043D\u0430 \u0431\u0456\u0447\u043D\u0456\u0439 \u043F\u0430\u043D\u0435\u043B\u0456.",
+    cardAdvanced: "\u0411\u0435\u043A\u0435\u043D\u0434\u0438 \u0439 \u0434\u043E\u0434\u0430\u0442\u043A\u043E\u0432\u043E",
+    cardAdvancedSub: "\u0411\u0435\u043A\u0435\u043D\u0434\u0438 \u0430\u0433\u0435\u043D\u0442\u0456\u0432, \u0441\u043F\u0456\u043B\u044C\u043D\u0438\u0439 \u0434\u043E\u0441\u0442\u0443\u043F \u0434\u043E \u043C\u043E\u0434\u0435\u043B\u0435\u0439, \u0432\u0456\u0434\u043B\u0430\u0434\u043E\u0447\u043D\u0438\u0439 \u0436\u0443\u0440\u043D\u0430\u043B \u0456 \u043D\u0435\u0431\u0435\u0437\u043F\u0435\u0447\u043D\u0430 \u0437\u043E\u043D\u0430.",
+    copy: "\u041A\u043E\u043F\u0456\u044E\u0432\u0430\u0442\u0438",
+    copied: "\u0421\u043A\u043E\u043F\u0456\u0439\u043E\u0432\u0430\u043D\u043E",
+    localControlAndDataSaving: "\u041B\u043E\u043A\u0430\u043B\u044C\u043D\u0435 \u043A\u0435\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u0442\u0430 \u0435\u043A\u043E\u043D\u043E\u043C\u0456\u044F \u0442\u0440\u0430\u0444\u0456\u043A\u0443",
+    localControlAndDataSavingHint: "\u0421\u0442\u0430\u043D \u0445\u043E\u0441\u0442\u0430 \u0439 \u0442\u0438\u043F\u043E\u0432\u0430 \u043F\u043E\u0432\u0435\u0434\u0456\u043D\u043A\u0430 \u0432\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u043E\u0433\u043E \u0434\u043E\u0441\u0442\u0443\u043F\u0443.",
+    hostReady: "\u0413\u043E\u0442\u043E\u0432\u0438\u0439 \u0434\u043E \u0432\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u043E\u0433\u043E \u043A\u0435\u0440\u0443\u0432\u0430\u043D\u043D\u044F",
+    hostNotReady: "\u0412\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u0435 \u043A\u0435\u0440\u0443\u0432\u0430\u043D\u043D\u044F \u043D\u0435 \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u043E\u0432\u0430\u043D\u043E",
+    allowControlHint: "\u042F\u043A\u0449\u043E \u0432\u0438\u043C\u043A\u043D\u0435\u043D\u043E, \u0456\u043D\u0448\u0456 \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u0457 \u043D\u0435 \u043C\u043E\u0436\u0443\u0442\u044C \u043F\u0456\u0434\u043A\u043B\u044E\u0447\u0438\u0442\u0438\u0441\u044F \u0434\u043E \u0446\u044C\u043E\u0433\u043E \u043A\u043E\u043C\u043F\u02BC\u044E\u0442\u0435\u0440\u0430.",
+    connectedDevices: "\u041F\u0456\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0456 \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u0457",
+    connectedDevicesHint: "\u0417\u0430\u0440\u0430\u0437 \u0446\u0435\u0439 \u043A\u043E\u043C\u043F\u02BC\u044E\u0442\u0435\u0440 \u043A\u043E\u043D\u0442\u0440\u043E\u043B\u044E\u044E\u0442\u044C \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u0457\u0432: {count}.",
     sidebarEntry: "\u041A\u043D\u043E\u043F\u043A\u0430 \u043D\u0430 \u0431\u0456\u0447\u043D\u0456\u0439 \u043F\u0430\u043D\u0435\u043B\u0456",
     sidebarEntryHint: "\xAB\u0421\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u0438\u0439\xBB \u0437\u0430\u043B\u0438\u0448\u0430\u0454 \u043A\u043D\u043E\u043F\u043A\u0443 Remote \u0432\u043D\u0438\u0437\u0443 \u0431\u0456\u0447\u043D\u043E\u0457 \u043F\u0430\u043D\u0435\u043B\u0456. \xAB\u041A\u043E\u043C\u043F\u0430\u043A\u0442\u043D\u0438\u0439\xBB \u043F\u0435\u0440\u0435\u043D\u043E\u0441\u0438\u0442\u044C \u0457\u0457 \u0432 \u0440\u044F\u0434\u043E\u043A \u043E\u0431\u043B\u0456\u043A\u043E\u0432\u043E\u0433\u043E \u0437\u0430\u043F\u0438\u0441\u0443: \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u043E \u2014 \u0437\u043D\u0430\u0447\u043E\u043A, \u0432\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u043E \u2014 \u0456\u043C\u02BC\u044F \u0445\u043E\u0441\u0442\u0430 \u0439 \xAB\u0412\u0438\u0439\u0442\u0438\xBB. \u041F\u0435\u0440\u0435\u043C\u0438\u043A\u0430\u043D\u043D\u044F \u0434\u0456\u0454 \u043E\u0434\u0440\u0430\u0437\u0443.",
     sidebarEntryStandard: "\u0421\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u0438\u0439",
@@ -5124,18 +5272,61 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
 
   // packages/plugin/src/client/data-saving-switch.ts
   init_page_globals();
-  var MODES = ["off", "go", "pro"];
+  var MODES = ["off", "go", "pro"], MODE_INDEX = { off: 0, go: 1, pro: 2 }, MODE_SUMMARY = {
+    off: {
+      title: "dataSavingSummaryOffTitle",
+      desc: "dataSavingSummaryOffDesc",
+      chips: ["dataSavingChipFullHistory", "dataSavingChipNoTrim"]
+    },
+    go: {
+      title: "dataSavingSummaryGoTitle",
+      desc: "dataSavingSummaryGoDesc",
+      chips: ["dataSavingChipRecent", "dataSavingChipCompactTools", "dataSavingChipKeepUi"]
+    },
+    pro: {
+      title: "dataSavingSummaryProTitle",
+      desc: "dataSavingSummaryProDesc",
+      chips: ["dataSavingChipRecent", "dataSavingChipFilterReasoning", "dataSavingChipLiveStream"]
+    }
+  };
   function modeLabel(mode, t) {
     return t(mode === "off" ? "dataSavingOff" : mode === "go" ? "dataSavingGo" : "dataSavingPro");
   }
+  function modeIcon(React, mode) {
+    let props = {
+      className: "dshRemoteDsOptIcon",
+      viewBox: "0 0 16 16",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.4,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": !0
+    };
+    return mode === "off" ? React.createElement(
+      "svg",
+      props,
+      React.createElement("circle", { cx: 8, cy: 8, r: 5 }),
+      React.createElement("path", { d: "M4.5 11.5l7-7" })
+    ) : mode === "go" ? React.createElement(
+      "svg",
+      props,
+      React.createElement("path", { d: "M8.5 1.8L3.8 8.4h3.4l-.7 5.8 4.7-6.6H7.8z" })
+    ) : React.createElement(
+      "svg",
+      props,
+      React.createElement("path", { d: "M8 1.8l1.5 4.2L13.7 8l-4.2 1.5L8 13.7l-1.5-4.2L2.3 8l4.2-2z" }),
+      React.createElement("path", { d: "M12.5 2.2v2M11.5 3.2h2" })
+    );
+  }
   function createDataSavingSwitch(React) {
     return function(props) {
-      let { control, t, disabled = !1 } = props, [mode, setMode] = React.useState("go"), [busy, setBusy] = React.useState(!1), [notice, setNotice] = React.useState(void 0), [error, setError] = React.useState(void 0);
+      let { control, t, disabled = !1, readOnly = !1 } = props, [mode, setMode] = React.useState("go"), [busy, setBusy] = React.useState(!1), [error, setError] = React.useState(void 0);
       React.useEffect(() => {
         let active = !0;
         return control("settings.get").then((view) => {
           if (!active) return;
-          let current = view.config.dataSavingMode;
+          let current = view?.config?.dataSavingMode;
           setMode(current === "off" || current === "pro" ? current : "go");
         }).catch(() => {
         }), () => {
@@ -5143,43 +5334,151 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         };
       }, [control]);
       let select = async (next) => {
-        if (!(busy || disabled || next === mode)) {
-          setBusy(!0), setNotice(void 0), setError(void 0);
+        if (!(busy || disabled || readOnly || next === mode)) {
+          setBusy(!0), setError(void 0);
           try {
-            let view = await control("settings.dataSaving.set", { mode: next }), saved = view.config.dataSavingMode;
-            setMode(saved === "off" || saved === "pro" ? saved : next), setNotice(t("dataSavingSaved")), props.onChanged?.(view);
+            let view = await control("settings.dataSaving.set", { mode: next }), saved = view?.config?.dataSavingMode;
+            setMode(saved === "off" || saved === "pro" ? saved : next), props.onChanged?.(view);
           } catch (reason) {
             setError(messageOf(reason, t));
           } finally {
             setBusy(!1);
           }
         }
+      }, summary = MODE_SUMMARY[mode], index = MODE_INDEX[mode], statusClass = readOnly ? "isReadonly" : busy ? "isBusy" : error !== void 0 ? "isError" : "isApplied", statusContent = readOnly ? [React.createElement("span", { key: "text" }, t("dataSavingReadOnly"))] : busy ? [
+        React.createElement("span", { key: "spinner", className: "dshRemoteDsSpinner", "aria-hidden": !0 }),
+        React.createElement("span", { key: "text" }, t("dataSavingSaving"))
+      ] : [
+        React.createElement("span", { key: "dot", className: "dshRemoteDsStatusDot", "aria-hidden": !0 }),
+        React.createElement("span", { key: "text" }, t(error === void 0 ? "dataSavingApplied" : "dataSavingFailed"))
+      ];
+      return React.createElement(
+        "div",
+        { className: `dshRemoteDsSwitch${error === void 0 ? "" : " isError"}` },
+        React.createElement(
+          "div",
+          { className: "dshRemoteDsHead" },
+          React.createElement(
+            "div",
+            { className: "dshRemoteDsCopy" },
+            React.createElement(
+              "div",
+              { className: "dshRemoteDsTitleLine" },
+              React.createElement("h3", { className: "dshRemoteDsTitle" }, t("dataSaving")),
+              React.createElement("span", {
+                className: `dshRemoteDsStatus ${statusClass}`,
+                role: "status",
+                "aria-live": "polite"
+              }, ...statusContent)
+            ),
+            React.createElement("p", { className: "dshRemoteDsHint" }, t("dataSavingHint"))
+          )
+        ),
+        React.createElement(
+          "div",
+          {
+            className: "dshRemoteDsTrack",
+            role: "radiogroup",
+            "aria-label": t("dataSavingGroup"),
+            "aria-busy": busy ? "true" : "false",
+            style: { "--ds-index": String(index) }
+          },
+          React.createElement("span", { className: "dshRemoteDsThumb", "aria-hidden": !0 }),
+          ...MODES.map((value, valueIndex) => React.createElement("button", {
+            key: value,
+            type: "button",
+            role: "radio",
+            "aria-checked": mode === value,
+            disabled: busy || disabled || readOnly,
+            tabIndex: mode === value ? 0 : -1,
+            className: "dshRemoteDsOpt",
+            onClick: () => {
+              select(value);
+            },
+            onKeyDown: (event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" || (event.preventDefault(), busy || disabled || readOnly)) return;
+              let offset = event.key === "ArrowRight" ? 1 : -1, next = MODES[(valueIndex + offset + MODES.length) % MODES.length];
+              next !== void 0 && select(next);
+            }
+          }, modeIcon(React, value), React.createElement("span", { className: "dshRemoteDsOptLabel" }, modeLabel(value, t))))
+        ),
+        React.createElement(
+          "div",
+          { className: "dshRemoteDsSummary", "aria-live": "polite" },
+          React.createElement(
+            "div",
+            { className: "dshRemoteDsSummaryRow" },
+            React.createElement("strong", { className: "dshRemoteDsSummaryTitle" }, t(summary.title)),
+            React.createElement("span", { className: "dshRemoteDsSummaryDesc" }, t(summary.desc))
+          ),
+          React.createElement(
+            "ul",
+            { className: "dshRemoteDsChips" },
+            ...summary.chips.map((key) => React.createElement("li", { key, className: "dshRemoteDsChip" }, t(key)))
+          )
+        ),
+        error === void 0 ? null : React.createElement("p", { className: "dshRemoteDsError", role: "alert" }, error)
+      );
+    };
+  }
+  function createForceRelaySwitch(React) {
+    return function(props) {
+      let { control, t, disabled = !1, readOnly = !1 } = props, [enabled, setEnabled] = React.useState(!1), [busy, setBusy] = React.useState(!1), [error, setError] = React.useState(void 0);
+      React.useEffect(() => {
+        let active = !0;
+        return control("settings.get").then((view) => {
+          active && setEnabled(view?.config?.forceRelay === !0);
+        }).catch(() => {
+        }), () => {
+          active = !1;
+        };
+      }, [control]);
+      let toggle = async (next) => {
+        if (busy || disabled || readOnly) return;
+        let previous = enabled;
+        setEnabled(next), setBusy(!0), setError(void 0);
+        try {
+          let view = await control("settings.forceRelay.set", { enabled: next }), saved = view?.config?.forceRelay;
+          setEnabled(typeof saved == "boolean" ? saved : next), props.onChanged?.(view);
+        } catch (reason) {
+          setEnabled(previous), setError(messageOf(reason, t));
+        } finally {
+          setBusy(!1);
+        }
       };
       return React.createElement(
         "div",
-        { className: "dshRemoteAuthorizationSetting dshRemoteDataSaving" },
+        {
+          className: "dshRemoteForceRelay",
+          "aria-busy": busy ? "true" : "false"
+        },
         React.createElement(
           "div",
-          null,
-          React.createElement("strong", null, t("dataSaving")),
-          React.createElement("p", null, t("dataSavingHint"))
+          { className: "dshRemoteRow" },
+          React.createElement(
+            "div",
+            { className: "dshRemoteRowText" },
+            React.createElement("strong", null, t("forceRelay")),
+            React.createElement("p", null, t("forceRelayHint"))
+          ),
+          React.createElement(
+            "label",
+            { className: "dshRemoteToggle" },
+            React.createElement("input", {
+              type: "checkbox",
+              role: "switch",
+              checked: enabled,
+              disabled: busy || disabled || readOnly,
+              "aria-label": t("forceRelay"),
+              onChange: (event) => void toggle(event.target.checked)
+            }),
+            React.createElement("span", { className: "dshRemoteToggleTrack", "aria-hidden": !0 })
+          )
         ),
-        React.createElement("div", {
-          className: "dshRemoteDataSavingChoices",
-          role: "group",
-          "aria-label": t("dataSaving")
-        }, ...MODES.map((value) => React.createElement("button", {
-          key: value,
-          type: "button",
-          "aria-pressed": mode === value,
-          disabled: busy || disabled,
-          className: mode === value ? "dshRemoteDataSavingChoice isActive" : "dshRemoteDataSavingChoice",
-          onClick: () => {
-            select(value);
-          }
-        }, modeLabel(value, t)))),
-        notice === void 0 ? null : React.createElement("p", { className: "dshRemoteNotice", role: "status" }, notice),
-        error === void 0 ? null : React.createElement("p", { className: "dshRemoteError", role: "alert" }, error)
+        error === void 0 ? null : React.createElement("p", {
+          className: "dshRemoteDsError dshRemoteForceRelayError",
+          role: "alert"
+        }, error)
       );
     };
   }
@@ -5211,7 +5510,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     copilot: { name: "Copilot", implementation: "GitHub Copilot CLI (copilot --acp)" }
   }, BUILTIN_ACP_SCAN_ONLY = /* @__PURE__ */ new Set(["cursor", "antigravity", "hermes"]);
   function createRemotePluginOptions(React, portal) {
-    let ServerNotice = createServerNotice(React), HostPairingPanel = createHostPairingPanel(React), ModelSharingSection = createModelSharingSection(React, portal), DataSavingSwitch = createDataSavingSwitch(React);
+    let ServerNotice = createServerNotice(React), HostPairingPanel = createHostPairingPanel(React), ModelSharingSection = createModelSharingSection(React, portal), DataSavingSwitch = createDataSavingSwitch(React), ForceRelaySwitch = createForceRelaySwitch(React);
     function RemotePluginOptions(props) {
       let { t } = props, subscribeStatus = typeof props.statusFeed?.subscribe == "function" ? props.statusFeed.subscribe : () => () => {
       }, getStatusSnapshot = typeof props.statusFeed?.getSnapshot == "function" ? props.statusFeed.getSnapshot : () => {
@@ -5221,7 +5520,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         getStatusSnapshot
       ), [open, setOpen] = React.useState(props.view === "page"), [serverUrl, setServerUrl] = React.useState(""), [savingServer, setSavingServer] = React.useState(!1), [editingServer, setEditingServer] = React.useState(!1), serverDraftEdited = React.useRef(!1), [remoteToolsBusy, setRemoteToolsBusy] = React.useState(!1), [remoteToolsEnabled, setRemoteToolsEnabled] = React.useState(() => props.remoteTools?.read?.() ?? !0), [associations, setAssociations] = React.useState({}), [loaded, setLoaded] = React.useState(!1), [writable, setWritable] = React.useState(!1), [busy, setBusy] = React.useState(!1), [terminalEnabled, setTerminalEnabled] = React.useState(!1), [debugBusy, setDebugBusy] = React.useState(!1), [debugLogging, setDebugLogging] = React.useState(!1), [logsOpen, setLogsOpen] = React.useState(!1), [logsFilter, setLogsFilter] = React.useState("all"), [logsLoading, setLogsLoading] = React.useState(!1), [logsClearing, setLogsClearing] = React.useState(!1), [logsSnapshot, setLogsSnapshot] = React.useState(void 0), [logsError, setLogsError] = React.useState(void 0), [logsCopyState, setLogsCopyState] = React.useState("idle"), logsRequestRun = React.useRef(0), logsCopyTimer = React.useRef(void 0), logsViewportRef = React.useRef(null), [resetBusy, setResetBusy] = React.useState(!1), [retryStartupBusy, setRetryStartupBusy] = React.useState(!1), [terminalBusy, setTerminalBusy] = React.useState(!1), [sidebarEntry, setSidebarEntry] = React.useState(() => props.sidebarEntry?.read?.() ?? DEFAULT_SIDEBAR_ENTRY), [taskNotifications, setTaskNotifications] = React.useState(() => props.taskNotifications?.read?.() ?? !0), [taskNotificationsBusy, setTaskNotificationsBusy] = React.useState(!1), [sidebarEntryBusy, setSidebarEntryBusy] = React.useState(!1), [acpBackends, setAcpBackends] = React.useState([]), [acpAvailability, setAcpAvailability] = React.useState({}), [acpDiagnostics, setAcpDiagnostics] = React.useState({}), [acpChecks, setAcpChecks] = React.useState({}), acpCheckTimers = React.useRef(/* @__PURE__ */ new Map()), [acpInstalling, setAcpInstalling] = React.useState({}), [newAcpId, setNewAcpId] = React.useState(""), [newAcpCommand, setNewAcpCommand] = React.useState(""), [newAcpArgs, setNewAcpArgs] = React.useState("acp"), [addingAcp, setAddingAcp] = React.useState(!1), [addAcpFormOpen, setAddAcpFormOpen] = React.useState(!1), [reconnectBusy, setReconnectBusy] = React.useState(!1), [hostStatus, setHostStatus] = React.useState(void 0), [hostName, setHostName] = React.useState(""), [hostDeviceId, setHostDeviceId] = React.useState(""), [notice, setNotice] = React.useState(void 0), [failure, setError] = React.useState(void 0), error = failure instanceof ControlRouteUnavailableError ? t("remoteControlUnavailable") : failure, reportError = (reason) => {
         setError(reason instanceof ControlRouteUnavailableError ? reason : messageOf(reason, t));
-      }, [settingsView, setSettingsView] = React.useState(void 0), [signInOpen, setSignInOpen] = React.useState(!1), [loginEmail, setLoginEmail] = React.useState(""), [loginPassword, setLoginPassword] = React.useState(""), [loginMethod, setLoginMethod] = React.useState("password"), [oauthProviders, setOAuthProviders] = React.useState([]), [providersLoading, setProvidersLoading] = React.useState(!1), [providersFailed, setProvidersFailed] = React.useState(!1), [pairingServerUrl, setPairingServerUrl] = React.useState(void 0), [qrSession, setQrSession] = React.useState(void 0), [qrImage, setQrImage] = React.useState(void 0), [qrExpired, setQrExpired] = React.useState(!1), [qrFailed, setQrFailed] = React.useState(!1), [qrBusy, setQrBusy] = React.useState(!1), [qrCompleted, setQrCompleted] = React.useState(!1), [providerReload, setProviderReload] = React.useState(0), [completionReload, setCompletionReload] = React.useState(0), qrFlowRun = React.useRef(0), providerRequestRun = React.useRef(0), loginMethodManuallySelected = React.useRef(!1), associationReadRun = React.useRef(0), association = associations.client ?? associations.host;
+      }, [settingsView, setSettingsView] = React.useState(void 0), [deviceIdCopied, setDeviceIdCopied] = React.useState(!1), copyDeviceIdTimer = React.useRef(void 0), [signInOpen, setSignInOpen] = React.useState(!1), [loginEmail, setLoginEmail] = React.useState(""), [loginPassword, setLoginPassword] = React.useState(""), [loginMethod, setLoginMethod] = React.useState("password"), [oauthProviders, setOAuthProviders] = React.useState([]), [providersLoading, setProvidersLoading] = React.useState(!1), [providersFailed, setProvidersFailed] = React.useState(!1), [pairingServerUrl, setPairingServerUrl] = React.useState(void 0), [qrSession, setQrSession] = React.useState(void 0), [qrImage, setQrImage] = React.useState(void 0), [qrExpired, setQrExpired] = React.useState(!1), [qrFailed, setQrFailed] = React.useState(!1), [qrBusy, setQrBusy] = React.useState(!1), [qrCompleted, setQrCompleted] = React.useState(!1), [providerReload, setProviderReload] = React.useState(0), [completionReload, setCompletionReload] = React.useState(0), qrFlowRun = React.useRef(0), providerRequestRun = React.useRef(0), loginMethodManuallySelected = React.useRef(!1), associationReadRun = React.useRef(0), association = associations.client ?? associations.host;
       React.useEffect(() => {
         association !== void 0 && setSignInOpen(!1);
       }, [association]);
@@ -5592,8 +5891,27 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         }
       };
       React.useEffect(() => () => {
-        logsCopyTimer.current !== void 0 && clearTimeout(logsCopyTimer.current);
-      }, []), React.useEffect(() => {
+        logsCopyTimer.current !== void 0 && clearTimeout(logsCopyTimer.current), copyDeviceIdTimer.current !== void 0 && clearTimeout(copyDeviceIdTimer.current);
+      }, []);
+      let copyDeviceId = async () => {
+        let value = hostDeviceId.trim();
+        if (value === "") return;
+        let copied = !1;
+        try {
+          if (typeof navigator < "u" && navigator.clipboard !== void 0 && typeof navigator.clipboard.writeText == "function")
+            await navigator.clipboard.writeText(value), copied = !0;
+          else if (typeof pageDocument < "u" && typeof pageDocument.execCommand == "function") {
+            let area = pageDocument.createElement("textarea");
+            area.value = value, area.style.position = "fixed", area.style.opacity = "0", pageDocument.body?.appendChild(area), area.select(), copied = pageDocument.execCommand("copy"), area.remove();
+          }
+        } catch {
+          copied = !1;
+        }
+        setDeviceIdCopied(copied), copyDeviceIdTimer.current !== void 0 && clearTimeout(copyDeviceIdTimer.current), copyDeviceIdTimer.current = setTimeout(() => {
+          copyDeviceIdTimer.current = void 0, setDeviceIdCopied(!1);
+        }, 1600);
+      };
+      React.useEffect(() => {
         if (!logsOpen) return;
         let viewport = logsViewportRef.current;
         viewport && typeof viewport.scrollHeight == "number" && (viewport.scrollTop = viewport.scrollHeight);
@@ -5739,67 +6057,6 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
               }, entry.line))
             )
           )
-        ),
-        association === void 0 ? null : React.createElement(
-          "div",
-          { className: "dshRemoteHostControls" },
-          React.createElement(
-            "div",
-            { className: "dshRemoteAuthorizationSetting" },
-            React.createElement(
-              "div",
-              null,
-              React.createElement("strong", null, t("allowControlCurrentDevice")),
-              React.createElement("p", null, t("thisMachineHost"))
-            ),
-            React.createElement("input", {
-              type: "checkbox",
-              role: "switch",
-              disabled: busy,
-              "aria-label": t("allowControlCurrentDevice"),
-              checked: hostStatus?.authorized === !0,
-              onChange: (event) => void setCurrentDeviceControl(event.target.checked)
-            })
-          ),
-          React.createElement(
-            "div",
-            { className: "dshRemoteAuthorizationSetting" },
-            React.createElement(
-              "div",
-              null,
-              React.createElement("strong", null, t("terminalRemote")),
-              React.createElement("p", null, t("terminalRemoteHint"))
-            ),
-            React.createElement("input", {
-              type: "checkbox",
-              role: "switch",
-              checked: terminalEnabled,
-              disabled: busy || terminalBusy || !writable,
-              "aria-label": t("terminalRemote"),
-              onChange: (event) => void setTerminalRemote(event.target.checked)
-            })
-          )
-        ),
-        React.createElement(
-          "div",
-          { className: "dshRemoteAuthorizationSetting" },
-          React.createElement(
-            "div",
-            null,
-            React.createElement("strong", null, t("remoteTools")),
-            React.createElement("p", null, t("remoteToolsHint"))
-          ),
-          React.createElement("input", {
-            type: "checkbox",
-            role: "switch",
-            checked: remoteToolsEnabled,
-            disabled: remoteToolsBusy || !writable,
-            "aria-label": t("remoteTools"),
-            onChange: (event) => {
-              let enabled = event.target.checked;
-              setRemoteToolsEnabled(enabled), setRemoteTools(enabled);
-            }
-          })
         )
       ), resetIdentity = async () => {
         if (!page.confirm(t("resetIdentityConfirm"))) return;
@@ -5844,7 +6101,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         }
       }, resetIdentitySetting = React.createElement(
         "div",
-        { className: "dshRemoteAuthorizationSetting" },
+        { className: "dshRemoteAuthorizationSetting dshRemoteDangerZone" },
         React.createElement(
           "div",
           null,
@@ -5878,45 +6135,108 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
           disabled: busy || resetBusy || retryStartupBusy,
           onClick: () => void retryStartup()
         }, t("retryStartup"))
-      ) : null, sidebarEntrySetting = React.createElement(
-        "div",
-        { className: "dshRemoteAuthorizationSetting" },
-        React.createElement(
-          "div",
-          null,
-          React.createElement("strong", null, t("sidebarEntry")),
-          React.createElement("p", null, t("sidebarEntryHint"))
-        ),
-        React.createElement("div", {
-          className: "dshRemoteEntryStyleChoices",
-          role: "radiogroup",
-          "aria-label": t("sidebarEntry")
-        }, sidebarEntryChoices.map((choice) => React.createElement("button", {
-          key: choice.value,
-          type: "button",
-          role: "radio",
-          "aria-checked": sidebarEntry === choice.value,
-          className: sidebarEntry === choice.value ? "isSelected" : void 0,
-          disabled: sidebarEntryBusy || !writable,
-          onClick: () => void setSidebarEntryStyle(choice.value)
-        }, t(choice.label))))
-      ), taskNotificationSetting = React.createElement(
-        "div",
-        { className: "dshRemoteAuthorizationSetting" },
-        React.createElement(
-          "div",
-          null,
-          React.createElement("strong", null, t("taskNotifications")),
-          React.createElement("p", null, t("taskNotificationsHint"))
-        ),
+      ) : null, switchToggle = (checked, disabled, label, onChange) => React.createElement(
+        "label",
+        { className: "dshRemoteToggle" },
         React.createElement("input", {
           type: "checkbox",
           role: "switch",
-          checked: taskNotifications,
-          disabled: taskNotificationsBusy || !writable,
-          "aria-label": t("taskNotifications"),
-          onChange: (event) => void setTaskNotificationAlerts(event.target.checked)
-        })
+          checked,
+          disabled,
+          "aria-label": label,
+          onChange
+        }),
+        React.createElement("span", { className: "dshRemoteToggleTrack", "aria-hidden": !0 })
+      ), allowControlSetting = association === void 0 ? null : React.createElement(
+        "div",
+        { className: "dshRemoteRow" },
+        React.createElement(
+          "div",
+          { className: "dshRemoteRowText" },
+          React.createElement("strong", null, t("allowControlCurrentDevice")),
+          React.createElement("p", null, t("thisMachineHost"))
+        ),
+        switchToggle(
+          hostStatus?.authorized === !0,
+          busy,
+          t("allowControlCurrentDevice"),
+          (event) => void setCurrentDeviceControl(event.target.checked)
+        )
+      ), terminalSetting = React.createElement(
+        "div",
+        { className: "dshRemoteRow" },
+        React.createElement(
+          "div",
+          { className: "dshRemoteRowText" },
+          React.createElement("strong", null, t("terminalRemote")),
+          React.createElement("p", null, t("terminalRemoteHint"))
+        ),
+        switchToggle(
+          terminalEnabled,
+          busy || terminalBusy || !writable,
+          t("terminalRemote"),
+          (event) => void setTerminalRemote(event.target.checked)
+        )
+      ), remoteToolsSetting = React.createElement(
+        "div",
+        { className: "dshRemoteRow" },
+        React.createElement(
+          "div",
+          { className: "dshRemoteRowText" },
+          React.createElement("strong", null, t("remoteTools")),
+          React.createElement("p", null, t("remoteToolsHint"))
+        ),
+        switchToggle(
+          remoteToolsEnabled,
+          remoteToolsBusy || !writable,
+          t("remoteTools"),
+          (event) => {
+            let enabled = event.target.checked;
+            setRemoteToolsEnabled(enabled), setRemoteTools(enabled);
+          }
+        )
+      ), sidebarEntrySetting = React.createElement(
+        "div",
+        { className: "dshRemoteRow isSegmented" },
+        React.createElement(
+          "div",
+          { className: "dshRemoteRowText" },
+          React.createElement("strong", null, t("sidebarEntry")),
+          React.createElement("p", null, t("sidebarEntryHint"))
+        ),
+        React.createElement(
+          "div",
+          {
+            className: "dshRemoteSegControl",
+            role: "radiogroup",
+            "aria-label": t("sidebarEntry"),
+            style: { "--seg-index": sidebarEntry === "compact" ? "1" : "0" }
+          },
+          React.createElement("span", { className: "dshRemoteSegThumb", "aria-hidden": !0 }),
+          ...sidebarEntryChoices.map((choice) => React.createElement("button", {
+            key: choice.value,
+            type: "button",
+            role: "radio",
+            "aria-checked": sidebarEntry === choice.value,
+            disabled: sidebarEntryBusy || !writable,
+            onClick: () => void setSidebarEntryStyle(choice.value)
+          }, t(choice.label)))
+        )
+      ), taskNotificationSetting = React.createElement(
+        "div",
+        { className: "dshRemoteRow" },
+        React.createElement(
+          "div",
+          { className: "dshRemoteRowText" },
+          React.createElement("strong", null, t("taskNotifications")),
+          React.createElement("p", null, t("taskNotificationsHint"))
+        ),
+        switchToggle(
+          taskNotifications,
+          taskNotificationsBusy || !writable,
+          t("taskNotifications"),
+          (event) => void setTaskNotificationAlerts(event.target.checked)
+        )
       ), acpEnabledCount = settingsView?.config.acp?.enabled === !0 ? acpBackends.filter((item) => item.enabled && acpAvailability[item.id] === !0).length : 0, acpSummaryCount = acpBackends.length > 0 ? `${acpEnabledCount}/${acpBackends.length}` : void 0, acpDocEndPunctuation = t("acpHint").includes("\uFF0C") ? "\u3002" : ".", acpSetting = React.createElement(
         "details",
         { className: "dshRemoteAuthorizationSetting dshRemoteAcpSetting" },
@@ -6321,7 +6641,209 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
             }, React.createElement("path", { d: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4L16.5 3.5Z" })))
           )
         )
-      );
+      ), userIcon = React.createElement(
+        "svg",
+        {
+          viewBox: "0 0 16 16",
+          fill: "none",
+          stroke: "currentColor",
+          strokeWidth: 1.4,
+          strokeLinecap: "round",
+          strokeLinejoin: "round",
+          "aria-hidden": !0
+        },
+        React.createElement("circle", { cx: 8, cy: 5.2, r: 2.6 }),
+        React.createElement("path", { d: "M2.8 13.2c.8-2.2 2.8-3.4 5.2-3.4s4.4 1.2 5.2 3.4" })
+      ), cardHead = (titleKey, subKey) => React.createElement(
+        "div",
+        { className: "dshRemoteCardHead" },
+        React.createElement("h2", null, t(titleKey)),
+        React.createElement("p", null, t(subKey))
+      ), serverDisplay = savedServerUrl ?? serverUrl, accountBlock = React.createElement(
+        "div",
+        { className: "dshRemoteAccountBlock" },
+        React.createElement(
+          "div",
+          { className: "dshRemoteAccountMain" },
+          React.createElement("span", { className: "dshRemoteAvatar", "aria-hidden": !0 }, userIcon),
+          association !== void 0 ? React.createElement(
+            "div",
+            { className: "dshRemoteAssociation" },
+            React.createElement("span", null, t(association.account === void 0 ? "authorization" : "account")),
+            React.createElement("strong", null, association.account === void 0 ? t("authorizationComplete") : displayRemoteAccount(association.account)),
+            React.createElement("p", null, association.account === void 0 ? serverDisplay : t("authorizedOn", { role: "Remote", serverUrl: serverDisplay }))
+          ) : React.createElement(
+            "div",
+            { className: "dshRemoteAccountCopy" },
+            React.createElement("strong", null, hostName || "\u2014"),
+            React.createElement("span", null, serverDisplay)
+          )
+        ),
+        React.createElement(
+          "div",
+          { className: "dshRemoteAccountTags" },
+          React.createElement(
+            "span",
+            { className: `dshRemoteStatusPill ${association !== void 0 ? "isOnline" : "isOffline"}` },
+            React.createElement("i", { className: "dshRemoteStatusDot", "aria-hidden": !0 }),
+            React.createElement("span", null, association !== void 0 ? connectionStatusLabel(hostStatus, t) : t("hostNotReady"))
+          ),
+          React.createElement("span", { className: "dshRemoteMiniBadge" }, t("host"))
+        )
+      ), infoGrid = React.createElement(
+        "div",
+        { className: "dshRemoteInfoGrid" },
+        React.createElement(
+          "div",
+          { className: "dshRemoteInfoItem" },
+          React.createElement("span", null, t("hostName")),
+          React.createElement("strong", null, hostName || "\u2014")
+        ),
+        React.createElement(
+          "div",
+          { className: "dshRemoteInfoItem" },
+          React.createElement("span", null, t("deviceId")),
+          React.createElement(
+            "div",
+            { className: "dshRemoteCopyField" },
+            React.createElement("code", null, hostDeviceId || "\u2014"),
+            React.createElement("button", {
+              type: "button",
+              className: `dshRemoteCopyBtn${deviceIdCopied ? " isCopied" : ""}`,
+              disabled: hostDeviceId.trim() === "",
+              onClick: () => void copyDeviceId()
+            }, t(deviceIdCopied ? "copied" : "copy"))
+          ),
+          React.createElement("span", {
+            className: "dshRemoteCopyFeedback",
+            role: "status",
+            "aria-live": "polite"
+          }, deviceIdCopied ? t("copied") : "")
+        )
+      ), connectionBlock = association === void 0 ? null : React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(
+          "div",
+          { className: "dshRemoteConnection", "aria-live": "polite" },
+          React.createElement(
+            "div",
+            { className: "dshRemoteConnectionSummary" },
+            React.createElement("span", null, t("connection")),
+            React.createElement(
+              "strong",
+              null,
+              React.createElement("span", {
+                className: `dshRemoteConnectionDot${connectionStatusClass(hostStatus)}`,
+                "aria-hidden": !0
+              }),
+              connectionStatusLabel(hostStatus, t)
+            ),
+            React.createElement("p", null, hostStatus === void 0 ? t("checkingConnection") : hostStatus.lastActiveAt === void 0 ? t("neverConnected") : t("lastActive", { time: formatLocalTime(hostStatus.lastActiveAt) }))
+          ),
+          reconnectButton
+        ),
+        hostStatus?.authorized && !hostStatus.accountRequired ? React.createElement(ServerNotice, {
+          scope: "host",
+          offline: !hostStatus.online,
+          connecting: !hostStatus.online && hostStatus.reconnecting && hostStatus.error === void 0,
+          linked: (hostStatus.connectedClients?.length ?? 0) > 0,
+          expiresAt: hostStatus.recoveryExpiresAt,
+          t
+        }) : null,
+        hostStatus?.error === void 0 || hostStatus.online || hostStatus.reconnecting && hostStatus.error === "CONNECTION_FAILED" ? null : React.createElement("p", { className: "dshRemoteConnectionIssue", role: "status" }, connectionErrorMessage(hostStatus.error, t))
+      ), unassociatedIssue = association === void 0 && hostStatus?.error !== void 0 && !hostStatus.online && !hostStatus.accountRequired && !(hostStatus.reconnecting && hostStatus.error === "CONNECTION_FAILED") ? React.createElement(
+        "div",
+        { className: "dshRemoteConnectionIssue", role: "status" },
+        React.createElement("p", null, connectionErrorMessage(hostStatus.error, t)),
+        reconnectButton
+      ) : null, signInFooter = association === void 0 ? React.createElement(
+        "div",
+        { className: "dshRemoteSettingsSignIn" },
+        React.createElement("p", { className: "dshRemoteSettingsState" }, t("authorizeFromRemote")),
+        React.createElement("button", {
+          type: "button",
+          className: signInOpen ? "dshRemoteDiscard" : "dshRemoteSave",
+          disabled: busy || resetBusy || retryStartupBusy || !loaded || settingsView?.startupError !== void 0,
+          "aria-expanded": signInOpen,
+          "aria-controls": "dsh-remote-inline-signin",
+          onClick: () => {
+            setError(void 0), setSignInOpen((current) => !current);
+          }
+        }, t(signInOpen ? "close" : "signInAccount"))
+      ) : null, accountCard = React.createElement(
+        "section",
+        { className: "dshRemoteSettingsCard" },
+        cardHead("cardAccount", "cardAccountSub"),
+        accountBlock,
+        infoGrid,
+        connectionBlock,
+        unassociatedIssue,
+        signInFooter,
+        inlineSignIn
+      ), dataSavingCard = React.createElement(
+        "section",
+        { className: "dshRemoteSettingsCard" },
+        cardHead("cardDataSaving", "cardDataSavingSub"),
+        React.createElement(DataSavingSwitch, {
+          control: props.control,
+          t,
+          disabled: busy,
+          readOnly: !writable,
+          onChanged: (view) => applyView(view)
+        }),
+        React.createElement("hr", { className: "dshRemoteDivider" }),
+        React.createElement(ForceRelaySwitch, {
+          control: props.control,
+          t,
+          disabled: busy,
+          readOnly: !writable,
+          onChanged: (view) => applyView(view)
+        })
+      ), permissionsCard = React.createElement(
+        "section",
+        { className: "dshRemoteSettingsCard" },
+        cardHead("cardPermissions", "cardPermissionsSub"),
+        React.createElement(
+          "div",
+          { className: "dshRemoteRows" },
+          allowControlSetting,
+          terminalSetting,
+          remoteToolsSetting,
+          taskNotificationSetting,
+          sidebarEntrySetting
+        )
+      ), advancedCard = React.createElement(
+        "section",
+        { className: "dshRemoteSettingsCard" },
+        cardHead("cardAdvanced", "cardAdvancedSub"),
+        React.createElement(
+          "div",
+          { className: "dshRemoteAdvancedSections" },
+          acpSetting,
+          React.createElement(ModelSharingSection, {
+            control: props.control,
+            t,
+            available: writable
+          }),
+          developmentSetting,
+          resetIdentitySetting
+        ),
+        writable ? null : React.createElement("p", { className: "dshRemoteError" }, t("readOnly"))
+      ), settingsFooter = association !== void 0 || error !== void 0 || notice !== void 0 ? React.createElement(
+        "div",
+        { className: "dshRemoteSettingsFooter" },
+        React.createElement("p", {
+          className: error !== void 0 ? "dshRemoteError" : "dshRemoteNotice",
+          role: error !== void 0 ? "alert" : "status"
+        }, error ?? (notice === void 0 ? "" : t(notice.key, notice.params))),
+        association !== void 0 ? React.createElement("button", {
+          type: "button",
+          className: "dshRemoteDiscard",
+          disabled: busy || !writable,
+          onClick: () => void logout()
+        }, t(busy ? "signingOut" : "signOut")) : null
+      ) : null;
       return React.createElement(
         props.view === "page" ? "div" : "li",
         {
@@ -6360,165 +6882,15 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         open ? React.createElement(
           "div",
           { className: "dshRemotePluginCardBody" },
-          loaded ? association !== void 0 ? React.createElement(
-            "div",
-            { className: "dshRemoteSettings" },
-            React.createElement(
-              "div",
-              { className: "dshRemoteSettingsTop" },
-              React.createElement(
-                "div",
-                { className: "dshRemoteAssociation" },
-                React.createElement("span", null, t(association.account === void 0 ? "authorization" : "account")),
-                React.createElement("strong", null, association.account === void 0 ? t("authorizationComplete") : displayRemoteAccount(association.account)),
-                React.createElement("p", null, association.account === void 0 ? serverUrl : t("authorizedOn", { role: "Remote", serverUrl }))
-              )
-            ),
-            React.createElement(
-              "div",
-              { className: "dshRemoteHostIdentity" },
-              React.createElement(
-                "div",
-                null,
-                React.createElement("span", null, t("hostName")),
-                React.createElement("strong", null, hostName || "\u2014")
-              ),
-              React.createElement(
-                "div",
-                null,
-                React.createElement("span", null, t("deviceId")),
-                React.createElement("code", null, hostDeviceId || "\u2014")
-              )
-            ),
-            startupErrorBanner,
-            developmentSetting,
-            React.createElement(DataSavingSwitch, {
-              control: props.control,
-              t,
-              disabled: busy || !writable,
-              onChanged: (view) => applyView(view)
-            }),
-            sidebarEntrySetting,
-            taskNotificationSetting,
-            acpSetting,
-            React.createElement(ModelSharingSection, {
-              control: props.control,
-              t,
-              available: writable
-            }),
-            React.createElement(
-              "div",
-              { className: "dshRemoteConnection", "aria-live": "polite" },
-              React.createElement(
-                "div",
-                { className: "dshRemoteConnectionSummary" },
-                React.createElement("span", null, t("connection")),
-                React.createElement(
-                  "strong",
-                  null,
-                  React.createElement("span", {
-                    className: `dshRemoteConnectionDot${connectionStatusClass(hostStatus)}`,
-                    "aria-hidden": !0
-                  }),
-                  connectionStatusLabel(hostStatus, t)
-                ),
-                React.createElement("p", null, hostStatus === void 0 ? t("checkingConnection") : hostStatus.lastActiveAt === void 0 ? t("neverConnected") : t("lastActive", { time: formatLocalTime(hostStatus.lastActiveAt) }))
-              ),
-              reconnectButton
-            ),
-            hostStatus?.authorized && !hostStatus.accountRequired ? React.createElement(ServerNotice, {
-              scope: "host",
-              offline: !hostStatus.online,
-              connecting: !hostStatus.online && hostStatus.reconnecting && hostStatus.error === void 0,
-              linked: (hostStatus.connectedClients?.length ?? 0) > 0,
-              expiresAt: hostStatus.recoveryExpiresAt,
-              t
-            }) : null,
-            hostStatus?.error === void 0 || hostStatus.online || hostStatus.reconnecting && hostStatus.error === "CONNECTION_FAILED" ? null : React.createElement("p", { className: "dshRemoteConnectionIssue", role: "status" }, connectionErrorMessage(hostStatus.error, t)),
-            writable ? null : React.createElement("p", { className: "dshRemoteError" }, t("readOnly")),
-            resetIdentitySetting,
-            React.createElement(
-              "div",
-              { className: "dshRemoteSettingsFooter" },
-              React.createElement("p", {
-                className: error !== void 0 ? "dshRemoteError" : "dshRemoteNotice",
-                role: error !== void 0 ? "alert" : "status"
-              }, error ?? (notice === void 0 ? "" : t(notice.key, notice.params))),
-              React.createElement("button", {
-                type: "button",
-                className: "dshRemoteDiscard",
-                disabled: busy || !writable,
-                onClick: () => void logout()
-              }, t(busy ? "signingOut" : "signOut"))
-            ),
-            inlineSignIn
-          ) : React.createElement(
+          loaded ? React.createElement(
             "div",
             { className: "dshRemoteSettings" },
             startupErrorBanner,
-            hostStatus?.error !== void 0 && !hostStatus.online && !hostStatus.accountRequired && !(hostStatus.reconnecting && hostStatus.error === "CONNECTION_FAILED") ? React.createElement(
-              "div",
-              { className: "dshRemoteConnectionIssue", role: "status" },
-              React.createElement("p", null, connectionErrorMessage(hostStatus.error, t)),
-              reconnectButton
-            ) : null,
-            React.createElement(
-              "div",
-              { className: "dshRemoteHostIdentity" },
-              React.createElement(
-                "div",
-                null,
-                React.createElement("span", null, t("hostName")),
-                React.createElement("strong", null, hostName || "\u2014")
-              ),
-              React.createElement(
-                "div",
-                null,
-                React.createElement("span", null, t("deviceId")),
-                React.createElement("code", null, hostDeviceId || "\u2014")
-              )
-            ),
-            developmentSetting,
-            React.createElement(DataSavingSwitch, {
-              control: props.control,
-              t,
-              disabled: busy || !writable,
-              onChanged: (view) => applyView(view)
-            }),
-            sidebarEntrySetting,
-            taskNotificationSetting,
-            acpSetting,
-            React.createElement(ModelSharingSection, {
-              control: props.control,
-              t,
-              available: writable
-            }),
-            resetIdentitySetting,
-            React.createElement(
-              "div",
-              { className: "dshRemoteSettingsSignIn" },
-              React.createElement("p", { className: "dshRemoteSettingsState" }, t("authorizeFromRemote")),
-              React.createElement("button", {
-                type: "button",
-                className: signInOpen ? "dshRemoteDiscard" : "dshRemoteSave",
-                disabled: busy || resetBusy || retryStartupBusy || !loaded || settingsView?.startupError !== void 0,
-                "aria-expanded": signInOpen,
-                "aria-controls": "dsh-remote-inline-signin",
-                onClick: () => {
-                  setError(void 0), setSignInOpen((current) => !current);
-                }
-              }, t(signInOpen ? "close" : "signInAccount"))
-            ),
-            inlineSignIn,
-            writable ? null : React.createElement("p", { className: "dshRemoteError" }, t("readOnly")),
-            error !== void 0 || notice !== void 0 ? React.createElement(
-              "div",
-              { className: "dshRemoteSettingsFooter" },
-              React.createElement("p", {
-                className: error !== void 0 ? "dshRemoteError" : "dshRemoteNotice",
-                role: error !== void 0 ? "alert" : "status"
-              }, error ?? t(notice.key, notice.params))
-            ) : null
+            accountCard,
+            dataSavingCard,
+            permissionsCard,
+            advancedCard,
+            settingsFooter
           ) : React.createElement("p", { className: "dshRemoteSettingsState" }, error ?? t("loadingSettings"))
         ) : null
       );
@@ -6908,7 +7280,35 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
       '.dshRemoteDebugLogGroup{border-top:1px solid var(--dsw-alias-border-l2);padding:14px 0}.dshRemoteDevelopmentSettings>.dshRemoteDebugLogGroup:first-child{border-top:0}.dshRemoteError+.dshRemoteDevelopmentSettings>.dshRemoteDebugLogGroup:first-child{border-top:1px solid var(--dsw-alias-border-l2)}.dshRemoteDebugLogHeader{display:flex;align-items:center;justify-content:space-between;gap:24px}.dshRemoteDebugLogTrigger{appearance:none;border:0;border-radius:6px;background:transparent;padding:0;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer;min-width:0;flex:1;white-space:normal}.dshRemoteDebugLogTrigger:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:4px;border-radius:6px}.dshRemoteDebugLogTitleRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.dshRemoteDebugLogTitleRow strong{font-size:13px;font-weight:500;line-height:1.45;color:var(--dsw-alias-label-primary)}.dshRemoteDebugLogTrigger p{margin:4px 0 0;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:1.45;white-space:normal}.dshRemoteDebugLogLevelBadge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;line-height:1.45;color:var(--dsw-alias-label-tertiary)}.dshRemoteDebugLogLevelBadge::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--dsw-alias-label-dimmed);flex:0 0 auto}.dshRemoteDebugLogLevelBadge.isDebug{color:var(--dsw-alias-label-secondary)}.dshRemoteDebugLogLevelBadge.isDebug::before{background:var(--dsw-alias-state-success-primary)}.dshRemoteDebugLogControls{display:flex;align-items:center;gap:10px;flex:0 0 auto}',
       '.dshRemoteLogToggleBtn,.dshRemoteLogActionBtn,.dshRemoteLogFilterBtn{appearance:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:4px;font:inherit;cursor:pointer;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);min-height:28px;padding:0 10px;font-size:12px;font-weight:500;line-height:1;white-space:nowrap;transition:color .14s,border-color .14s,background .14s}.dshRemoteLogToggleBtn{border-color:transparent;background:transparent;padding:0 8px}.dshRemoteLogToggleChevron{flex:0 0 auto;transition:transform .18s ease-out}.dshRemoteLogToggleBtn[aria-expanded="true"] .dshRemoteLogToggleChevron{transform:rotate(180deg)}.dshRemoteLogToggleBtn:hover:not(:disabled){color:var(--dsw-alias-label-primary);border-color:transparent;background:var(--dsw-alias-interactive-bg-hover)}.dshRemoteLogActionBtn:hover:not(:disabled),.dshRemoteLogFilterBtn:hover:not(:disabled){color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-dimmed);background:var(--dsw-alias-interactive-bg-hover)}.dshRemoteLogToggleBtn:disabled,.dshRemoteLogActionBtn:disabled,.dshRemoteLogFilterBtn:disabled{opacity:.45;cursor:default}.dshRemoteLogFilterBtn.isActive{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-3);border-color:var(--dsw-alias-label-secondary);font-weight:500}.dshRemoteLogDrawer{margin-top:12px;padding:12px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-layer-1));display:flex;flex-direction:column;gap:8px}.dshRemoteLogToolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.dshRemoteLogFilterGroup,.dshRemoteLogActions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.dshRemoteLogMeta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-label-tertiary);line-height:1.4}.dshRemoteLogMeta code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.dshRemoteLogFallback{color:var(--dsw-alias-state-warn-primary)}.dshRemoteLogViewport{box-sizing:border-box;width:100%;max-height:260px;min-height:120px;overflow:auto;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-3);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.55;margin:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal}.dshRemoteLogLine{display:block;color:var(--dsw-alias-label-primary);margin-bottom:3px}.dshRemoteLogLine:last-child{margin-bottom:0}.dshRemoteLogLine.isDebug{color:var(--dsw-alias-label-tertiary)}.dshRemoteLogLine.isWarn{color:var(--dsw-alias-state-warn-primary)}.dshRemoteLogLine.isError{color:var(--dsw-alias-state-error-primary)}.dshRemoteLogEmpty{color:var(--dsw-alias-label-tertiary);font-size:12px;margin:0;padding:16px 0;text-align:center}',
       "@media(max-width:620px){.dshRemotePluginCardStatus{display:none}.dshRemoteSettingsTop{gap:10px}.dshRemoteAssociation{grid-template-columns:1fr}.dshRemoteAssociation p{grid-column:1;grid-row:3}.dshRemoteHostIdentity{grid-template-columns:1fr}.dshRemoteConnection{align-items:flex-start}.dshRemoteReconnect{min-height:36px}.dshRemoteAcpList{padding-left:8px}.dshRemoteAcpRowMain{column-gap:10px}.dshRemoteAcpAddInputs{grid-template-columns:1fr}.dshRemoteAcpAddInputs button{min-height:36px}}",
-      ".dshRemoteTaskNotice{position:fixed;right:16px;bottom:16px;z-index:2147483001;pointer-events:auto;-webkit-app-region:no-drag;box-sizing:border-box;overflow-wrap:anywhere;display:grid;gap:8px;width:min(328px,calc(100vw - 32px));padding:14px 16px;border:1px solid var(--dsw-alias-border-l2,#dedede);border-radius:12px;background:var(--dsw-alias-bg-layer-3,Canvas);color:var(--dsw-alias-label-primary,CanvasText);box-shadow:0 8px 24px rgba(0,0,0,.18)}.dshRemoteTaskNotice strong{font-size:13px;font-weight:600;line-height:1.4}.dshRemoteTaskNotice p{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.45}.dshRemoteTaskNotice div{display:flex;justify-content:flex-end;gap:8px}.dshRemoteTaskNotice button:hover{background:var(--dsw-alias-interactive-bg-hover)}.dshRemoteTaskNotice button{appearance:none;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:transparent;color:var(--dsw-alias-label-primary);padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}"
+      ".dshRemoteTaskNotice{position:fixed;right:16px;bottom:16px;z-index:2147483001;pointer-events:auto;-webkit-app-region:no-drag;box-sizing:border-box;overflow-wrap:anywhere;display:grid;gap:8px;width:min(328px,calc(100vw - 32px));padding:14px 16px;border:1px solid var(--dsw-alias-border-l2,#dedede);border-radius:12px;background:var(--dsw-alias-bg-layer-3,Canvas);color:var(--dsw-alias-label-primary,CanvasText);box-shadow:0 8px 24px rgba(0,0,0,.18)}.dshRemoteTaskNotice strong{font-size:13px;font-weight:600;line-height:1.4}.dshRemoteTaskNotice p{margin:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.45}.dshRemoteTaskNotice div{display:flex;justify-content:flex-end;gap:8px}.dshRemoteTaskNotice button:hover{background:var(--dsw-alias-interactive-bg-hover)}.dshRemoteTaskNotice button{appearance:none;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:transparent;color:var(--dsw-alias-label-primary);padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}",
+      // Scoped hidden protection: author display:flex/grid rules must never
+      // override [hidden] inside plugin roots, and host elements stay unaffected.
+      ".dshRemoteBackdrop[hidden],.dshRemotePage[hidden],.dshRemotePluginCard[hidden],.dshRemoteBackdrop [hidden],.dshRemotePage [hidden],.dshRemotePluginCard [hidden],.dshRemoteControlCard [hidden],.dshRemoteSettingsCard [hidden],.dshRemoteDsSwitch [hidden],.dshRemoteSettings [hidden]{display:none!important}",
+      // New plugin UI (data saving switch, force relay, cards, modal polish).
+      // Every component colour is a host semantic token so light/dark themes follow DSH.
+      ".dshRemotePage{border:1px solid var(--dsw-alias-border-l2);border-radius:16px;box-shadow:var(--dsw-shadow-lv2,0 24px 64px rgba(0,0,0,.35));background:var(--dsw-alias-bg-layer-1)}",
+      ".dshRemotePageHeader{min-height:58px;align-items:center;padding:12px 12px 12px 20px;gap:12px;border-bottom:1px solid var(--dsw-alias-border-l1)}.dshRemotePageIntro{min-width:0;flex:1}.dshRemotePageTitleRow>strong{font-size:18px;font-weight:600;line-height:1.35;letter-spacing:-.01em;color:var(--dsw-alias-label-primary)}.dshRemotePageIntro>p{margin:3px 0 0;font-size:13px;line-height:1.45;color:var(--dsw-alias-label-secondary)}.dshRemoteStarLink{font-size:12px}.dshRemotePageActions{gap:4px}.dshRemotePageActions>button{box-sizing:border-box;min-height:32px;height:32px;min-width:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:1;white-space:nowrap;cursor:pointer;transition:color 160ms ease-out,background-color 160ms ease-out}.dshRemotePageActions>button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.dshRemotePageActions>button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}.dshRemotePageActions>button:disabled{opacity:.45;cursor:default}.dshRemotePageClose{width:32px;padding:0!important;font-size:20px!important}",
+      ".dshRemotePageBody{padding:20px;gap:16px}.dshRemotePageBody>button,.dshRemotePageBody>p{flex-shrink:0}",
+      ".dshRemoteStatusPill{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:1px 9px;border-radius:999px;background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-secondary);font-size:11.5px;font-weight:500;line-height:1.35;white-space:nowrap}.dshRemoteStatusPill.isOnline{color:var(--dsw-alias-state-success-primary)}.dshRemoteStatusPill.isWarning{color:var(--dsw-alias-state-warn-label)}.dshRemoteStatusPill.isOffline{color:var(--dsw-alias-label-tertiary)}.dshRemoteStatusDot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:var(--dsw-alias-label-tertiary)}.dshRemoteStatusPill.isOnline .dshRemoteStatusDot{background:var(--dsw-alias-state-success-primary)}.dshRemoteStatusPill.isWarning .dshRemoteStatusDot{background:var(--dsw-alias-state-warning-primary)}.dshRemoteMiniBadge{display:inline-flex;align-items:center;min-height:20px;padding:1px 7px;border-radius:999px;background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-tertiary);font-size:11.5px;font-weight:500;line-height:1.3;white-space:nowrap}",
+      ".dshRemoteControlCard,.dshRemoteSettingsCard{box-sizing:border-box;display:flex;flex-direction:column;container-type:inline-size}.dshRemoteControlCard{padding:16px;gap:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-2)}.dshRemoteSettingsCard{padding:18px 20px;gap:14px;border:1px solid var(--dsw-alias-border-l1);border-radius:16px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px var(--dsw-alias-shadow-l2,transparent)}.dshRemotePanelHead,.dshRemoteCardHead{display:flex;flex-direction:column;gap:0;min-width:0}.dshRemoteControlCard>.dshRemotePanelHead,.dshRemotePanelHead{flex-direction:row;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}.dshRemotePanelHead>div{min-width:0;flex:1 1 220px}.dshRemotePanelTitle,.dshRemoteCardHead h2{margin:0;font-size:15px;font-weight:600;line-height:1.4;color:var(--dsw-alias-label-primary)}.dshRemoteCardHead h2{font-size:16px}.dshRemotePanelSub,.dshRemoteCardHead p{margin:3px 0 0;font-size:13px;line-height:1.45;color:var(--dsw-alias-label-secondary)}",
+      ".dshRemoteRow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;min-width:0}.dshRemoteRow+.dshRemoteRow{border-top:1px solid var(--dsw-alias-border-l1)}.dshRemoteControlCard .dshRemoteRow{padding:0}.dshRemoteControlCard .dshRemoteRow+.dshRemoteRow{border-top:0}.dshRemoteRow.isSegmented{align-items:center}.dshRemoteRowText{min-width:0;flex:1 1 auto}.dshRemoteRowText strong{display:block;font-size:13px;font-weight:500;line-height:1.45;color:var(--dsw-alias-label-primary)}.dshRemoteRowText p{margin:3px 0 0;font-size:13px;line-height:1.45;color:var(--dsw-alias-label-secondary)}.dshRemoteRows{display:flex;flex-direction:column;min-width:0}.dshRemoteDivider{height:1px;border:0;margin:0;background:var(--dsw-alias-border-l1)}",
+      '.dshRemoteToggle{position:relative;display:inline-flex;flex:0 0 auto;width:40px;height:24px;cursor:pointer}.dshRemoteToggle>input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.dshRemoteToggleTrack{display:block;width:40px;height:24px;border-radius:999px;background:var(--dsw-alias-bg-layer-3);border:1px solid var(--dsw-alias-border-l2);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-border-l1) 70%,transparent);position:relative;pointer-events:none;transition:background-color 160ms ease-out,border-color 160ms ease-out,box-shadow 160ms ease-out}.dshRemoteToggleTrack::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--dsw-alias-label-secondary);transition:transform 160ms ease-out,background-color 160ms ease-out}.dshRemoteToggle>input:checked+.dshRemoteToggleTrack{background:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary);box-shadow:none}.dshRemoteToggle>input:checked+.dshRemoteToggleTrack::after{transform:translateX(16px);background:var(--dsw-alias-bg-layer-1)}.dshRemoteToggle>input:focus-visible+.dshRemoteToggleTrack{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}.dshRemoteToggle>input:disabled{cursor:default}.dshRemoteToggle>input:disabled+.dshRemoteToggleTrack{opacity:.48;cursor:default}.dshRemoteForceRelay{display:flex;flex-direction:column;gap:8px}.dshRemoteForceRelayError{margin-top:2px}',
+      ".dshRemoteDsSwitch{display:flex;flex-direction:column;gap:12px;min-width:0}.dshRemoteDsHead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 14px;flex-wrap:wrap}.dshRemoteDsCopy{min-width:0;flex:1 1 240px}.dshRemoteDsTitleLine{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dshRemoteDsTitle{margin:0;font-size:15px;font-weight:600;line-height:1.4;color:var(--dsw-alias-label-primary)}.dshRemoteDsHint{margin:4px 0 0;max-width:65ch;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-secondary)}.dshRemoteDsStatus{display:inline-flex;align-items:center;gap:6px;min-height:24px;padding:1px 9px;border-radius:999px;background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-secondary);font-size:11.5px;font-weight:500;line-height:1.35;white-space:nowrap}.dshRemoteDsStatus.isApplied{color:var(--dsw-alias-state-success-primary)}.dshRemoteDsStatus.isBusy{color:var(--dsw-alias-brand-primary)}.dshRemoteDsStatus.isError{color:var(--dsw-alias-state-danger-primary)}.dshRemoteDsStatus.isReadonly{color:var(--dsw-alias-label-tertiary)}.dshRemoteDsStatusDot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:currentColor}.dshRemoteDsSpinner{display:inline-block;width:10px;height:10px;flex:0 0 10px;border-radius:50%;border:1.5px solid color-mix(in srgb,currentColor 24%,transparent);border-top-color:currentColor;animation:dshRemoteSpin 700ms linear infinite}",
+      '.dshRemoteDsTrack{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;height:40px;padding:4px;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-3);isolation:isolate}.dshRemoteDsThumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / 3);border-radius:8px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);box-shadow:0 1px 3px var(--dsw-alias-shadow-l2,transparent);transform:translateX(calc(var(--ds-index,1) * 100%));transition:transform 200ms cubic-bezier(.22,1,.36,1);pointer-events:none;z-index:0}.dshRemoteDsOpt{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;height:30px;padding:0 6px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;font-weight:500;line-height:1;white-space:nowrap;cursor:pointer;transition:color 160ms ease-out}.dshRemoteDsOpt:hover:not(:disabled):not([aria-checked="true"]){color:var(--dsw-alias-label-primary)}.dshRemoteDsOpt[aria-checked="true"]{color:var(--dsw-alias-label-primary);font-weight:600}.dshRemoteDsOpt:disabled{cursor:default}.dshRemoteDsOpt:disabled:not([aria-checked="true"]){opacity:.45}.dshRemoteDsOpt:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}.dshRemoteDsOptIcon{width:14px;height:14px;flex:0 0 14px}.dshRemoteDsOptLabel{overflow:hidden;text-overflow:ellipsis}',
+      '.dshRemoteDsSummary{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-2)}.dshRemoteDsSummaryRow{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.dshRemoteDsSummaryTitle{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}.dshRemoteDsSummaryDesc{font-size:13px;color:var(--dsw-alias-label-secondary)}.dshRemoteDsChips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}.dshRemoteDsChip{display:inline-flex;align-items:center;gap:5px;min-height:24px;padding:2px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:11.5px;font-weight:500;line-height:1.35;white-space:nowrap}.dshRemoteDsChip::before{content:"";width:5px;height:5px;flex:0 0 5px;border-radius:50%;background:var(--dsw-alias-brand-primary)}.dshRemoteDsError{display:flex;align-items:flex-start;gap:8px;margin:0;padding:9px 11px;border-radius:8px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-danger-primary) 30%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-danger-primary) 10%,transparent);color:var(--dsw-alias-state-danger-primary);font-size:13px;line-height:1.45}.dshRemoteDsError::before{content:"!";font-weight:700;flex:0 0 auto}',
+      '.dshRemoteHosts{display:flex;flex-direction:column;gap:14px;min-width:0}.dshRemoteSectionHeading{margin-bottom:0;align-items:flex-start;gap:12px}.dshRemoteSectionTitle{align-items:flex-start}.dshRemoteSectionTitle>strong{font-size:15px;font-weight:600;color:var(--dsw-alias-label-primary)}.dshRemoteManageHosts{color:var(--dsw-alias-label-secondary);font-size:13px}.dshRemoteHostList{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;overflow:hidden;background:var(--dsw-alias-bg-layer-1);max-height:296px;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}.dshRemoteHostList.isCollapsed{max-height:none;overflow-y:visible}.dshRemoteHostList>.dshRemoteHostRow{width:100%;min-height:62px;flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:0;border-radius:0;background:transparent;color:inherit;text-align:left;cursor:pointer;transition:background-color 160ms ease-out}.dshRemoteHostList>.dshRemoteHostRow+.dshRemoteHostRow{border-top:1px solid var(--dsw-alias-border-l1)}.dshRemoteHostList>.dshRemoteHostRow:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}.dshRemoteHostList>.dshRemoteHostRow:disabled{opacity:.55;cursor:default}.dshRemoteHostList>.dshRemoteHostRow[aria-current="true"]{background:var(--dsw-alias-interactive-bg-hover)}.dshRemoteHostRowMain{display:flex;align-items:center;gap:11px;min-width:0}.dshRemoteHostAvatar{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:10px;background:var(--dsw-alias-bg-module-platform);color:var(--dsw-alias-label-secondary)}.dshRemoteHostAvatar .dshRemoteComputerIcon{width:17px;height:17px;flex-basis:17px}.dshRemoteHostRow.isOnline .dshRemoteHostAvatar{color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 11%,transparent)}.dshRemoteHostInfo{min-width:0}.dshRemoteHostNameLine{display:flex;align-items:center;gap:7px;min-width:0}.dshRemoteHostNameLine strong{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dshRemoteHostDot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:var(--dsw-alias-label-tertiary)}.dshRemoteHostRow.isOnline .dshRemoteHostDot{background:var(--dsw-alias-state-success-primary)}.dshRemoteHostMeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px;color:var(--dsw-alias-label-secondary);font-size:12px}.dshRemoteMetaPill{display:inline-flex;align-items:center;min-height:20px;padding:0 7px;border-radius:999px;background:var(--dsw-alias-bg-module-platform);font-size:11.5px;color:var(--dsw-alias-label-secondary)}.dshRemoteHostRowSide{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto}.dshRemoteHostList>p,.dshRemoteHosts>p.dshRemoteHint{margin:0;color:var(--dsw-alias-label-secondary);font-size:13px}',
+      '.dshRemoteConnectedMenu{position:relative;flex:0 0 auto;margin:0}.dshRemoteConnectedCount{appearance:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:1;white-space:nowrap;text-decoration:none;cursor:default;transition:color 160ms ease-out,background-color 160ms ease-out,border-color 160ms ease-out}.dshRemoteConnectedCount.isOnline{color:var(--dsw-alias-state-success-primary)}.dshRemoteConnectedCount.isInteractive{cursor:pointer}.dshRemoteConnectedCount.isInteractive:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-dimmed)}.dshRemoteConnectedCount:disabled{opacity:1;cursor:default}.dshRemoteConnectedCount:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}.dshRemoteConnectedPanel{position:absolute;top:calc(100% + 8px);right:0;z-index:20;width:min(300px,calc(100vw - 48px));max-height:min(280px,40vh);overflow:auto;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-shadow-lv2,0 12px 28px rgba(0,0,0,.28));padding:10px 12px}.dshRemoteConnectedPanelTitle{display:block;margin:0 0 6px;color:var(--dsw-alias-label-primary);font-size:12px;font-weight:600}.dshRemoteClientList{display:flex;flex-direction:column}.dshRemoteClientRow{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--dsw-alias-border-l1)}.dshRemoteClientRow:last-child{border-bottom:0}.dshRemoteClientRow>span{min-width:0;display:flex;flex-direction:column;gap:2px}.dshRemoteClientRow strong{font-size:13px;font-weight:500}.dshRemoteClientRow small{color:var(--dsw-alias-label-secondary);font-size:11px}.dshRemoteClientOnline{display:inline-flex;align-items:center;gap:6px;color:var(--dsw-alias-state-success-primary)!important}.dshRemoteClientOnline::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}',
+      ".dshRemoteAccountFooter{border-top:1px solid var(--dsw-alias-border-l1);padding:12px 0 0;gap:12px;flex-wrap:wrap;align-items:center;color:var(--dsw-alias-label-secondary);font-size:12px}.dshRemoteAccountSettings,.dshRemoteAccountExit{border:1px solid var(--dsw-alias-border-l2);border-radius:7px;min-height:28px;padding:0 10px;font-size:12px;font-weight:500;line-height:1;color:var(--dsw-alias-label-secondary);background:transparent;cursor:pointer;white-space:nowrap}.dshRemoteAccountSettings:hover,.dshRemoteAccountExit:hover:not(:disabled){color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-dimmed);background:var(--dsw-alias-interactive-bg-hover);text-decoration:none}.dshRemoteAccountActions{gap:8px}",
+      '.dshRemoteSegControl{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:196px;max-width:100%;height:34px;padding:3px;flex:0 0 auto;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-3);isolation:isolate;box-sizing:border-box}.dshRemoteSegThumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px) / 2);border-radius:7px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px var(--dsw-alias-shadow-l2,transparent);transform:translateX(calc(var(--seg-index,0) * 100%));transition:transform 200ms cubic-bezier(.22,1,.36,1);pointer-events:none;z-index:0}.dshRemoteSegControl>button{position:relative;z-index:1;height:26px;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;font-weight:500;line-height:1;white-space:nowrap;cursor:pointer;transition:color 160ms ease-out}.dshRemoteSegControl>button[aria-checked="true"]{color:var(--dsw-alias-label-primary);font-weight:600}.dshRemoteSegControl>button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}.dshRemoteSegControl>button:disabled{opacity:.45;cursor:default}',
+      ".dshRemoteAccountBlock{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-2)}.dshRemoteAccountMain{display:flex;align-items:center;gap:11px;min-width:0;flex:1 1 240px}.dshRemoteAvatar{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 13%,transparent);color:var(--dsw-alias-brand-primary)}.dshRemoteAvatar svg{width:17px;height:17px}.dshRemoteAccountCopy{display:flex;flex-direction:column;gap:1px;min-width:0}.dshRemoteAccountCopy strong{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dshRemoteAccountCopy span{font-size:13px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46ch}.dshRemoteAccountTags{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px}.dshRemoteInfoGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px}.dshRemoteInfoItem{min-width:0;display:flex;flex-direction:column;gap:5px}.dshRemoteInfoItem>span{font-size:13px;color:var(--dsw-alias-label-secondary)}.dshRemoteInfoItem>strong{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}.dshRemoteCopyField{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}.dshRemoteCopyField code{min-width:0;padding:4px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:6px;background:var(--dsw-alias-bg-layer-3);font-family:var(--dsw-font-mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace);font-size:13px;color:var(--dsw-alias-label-primary);overflow-wrap:anywhere}.dshRemoteCopyBtn{box-sizing:border-box;min-height:28px;padding:0 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;font-weight:500;line-height:1;cursor:pointer;transition:color 160ms ease-out,border-color 160ms ease-out,background-color 160ms ease-out}.dshRemoteCopyBtn:hover:not(:disabled){color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-dimmed);background:var(--dsw-alias-interactive-bg-hover)}.dshRemoteCopyBtn.isCopied{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 40%,transparent)}.dshRemoteCopyBtn:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}.dshRemoteCopyFeedback{min-height:0;font-size:13px;color:var(--dsw-alias-state-success-primary)}.dshRemoteCopyFeedback:empty{display:none}",
+      ".dshRemoteConnection{padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-2);gap:12px;align-items:center}.dshRemoteConnectionSummary>span{font-size:12px;color:var(--dsw-alias-label-secondary)}.dshRemoteConnectionSummary strong{font-size:13px}.dshRemoteConnectionIssue{margin:0;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 30%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);color:var(--dsw-alias-state-error-primary);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.dshRemoteConnectionIssue p{margin:0}.dshRemoteAdvancedSections{display:flex;flex-direction:column;min-width:0}.dshRemoteSettingsCard .dshRemoteAcpSetting{display:block!important;width:100%;border-top:1px solid var(--dsw-alias-border-l1);border-bottom:0;padding:14px 0;margin:0;align-items:stretch;gap:0}.dshRemoteSettingsCard .dshRemoteAcpSetting:first-child{border-top:0}.dshRemoteSettingsCard .dshRemoteDevelopmentSettings{border-top:1px solid var(--dsw-alias-border-l1);padding:0}.dshRemoteSettingsCard .dshRemoteAuthorizationSetting.dshRemoteDangerZone{border-top:1px solid var(--dsw-alias-border-l1);padding:14px 0 0;justify-content:space-between;flex-wrap:wrap}.dshRemoteSettingsCard .dshRemoteModelShareSetting{border-top:1px solid var(--dsw-alias-border-l1)}",
+      ".dshRemoteSettingsFooter{border-top:1px solid var(--dsw-alias-border-l1);padding:14px 0 0;margin-top:2px;gap:12px;flex-wrap:wrap}.dshRemoteSettingsFooter .dshRemoteDiscard{min-height:30px;padding:0 12px}.dshRemoteSettingsFooter .dshRemoteError,.dshRemoteSettingsFooter .dshRemoteNotice{flex:1 1 220px}",
+      ".dshRemoteEnable{gap:12px}.dshRemoteLoginBrand{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}.dshRemoteLoginBadge{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 13%,transparent);color:var(--dsw-alias-brand-primary);margin-bottom:2px}.dshRemoteLoginBadge .dshRemoteComputerIcon{width:22px;height:22px;flex-basis:22px}.dshRemoteLoginTabs{padding:3px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-3);gap:0;border-bottom:1px solid var(--dsw-alias-border-l2)}.dshRemoteLoginTabs>button{height:32px;min-height:32px;border:0;border-radius:8px;color:var(--dsw-alias-label-secondary);font-weight:500;transition:color 160ms ease-out,background-color 160ms ease-out,box-shadow 160ms ease-out}.dshRemoteLoginTabs>button.isActive{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);box-shadow:0 1px 2px var(--dsw-alias-shadow-l2,transparent);font-weight:500}.dshRemoteLoginTabs>button.isActive::after{display:none}.dshRemoteEnable .dshRemoteServiceAddress{width:100%;height:auto;min-height:36px;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l1);flex-wrap:wrap;row-gap:6px}.dshRemoteQrLogin img,.dshRemoteQrPlaceholder{background:#fff;border-radius:12px}",
+      ".dshRemoteModelShareSections{display:flex;flex-direction:column;min-width:0}",
+      "@keyframes dshRemoteSpin{to{transform:rotate(360deg)}}",
+      "@container (max-width:460px){.dshRemoteDsOpt{padding:0 4px;gap:4px}.dshRemoteDsOptIcon{display:none}.dshRemoteDsSummary{padding:9px 10px}.dshRemoteRow.isSegmented{flex-direction:column;align-items:stretch;gap:10px}.dshRemoteRow.isSegmented .dshRemoteSegControl{width:100%}.dshRemotePanelHead{flex-direction:column;gap:8px}.dshRemoteInfoGrid{grid-template-columns:minmax(0,1fr)}}",
+      "@media(max-width:620px){.dshRemotePageHeader{padding:12px 16px;gap:8px}.dshRemotePageBody{padding:16px}.dshRemoteControlCard{padding:14px}.dshRemoteSettingsCard{padding:16px}.dshRemoteHostList>.dshRemoteHostRow{padding:10px 12px}.dshRemoteAccountBlock{padding:12px}.dshRemoteConnectionIssue{align-items:flex-start;flex-direction:column}.dshRemoteReconnect{min-height:36px}}",
+      "@media(prefers-reduced-motion:reduce){.dshRemoteDsThumb,.dshRemoteSegThumb,.dshRemoteToggleTrack,.dshRemoteToggleTrack::after,.dshRemoteDsOpt,.dshRemotePageActions>button,.dshRemoteDsSpinner{transition:none;animation:none}}"
     ].join(""), pageDocument.head.append(style), () => style.remove();
   }
   function installTerminalAvailabilityNotice(feed, t) {
@@ -7290,7 +7690,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
   // packages/plugin/src/client/workspaces.ts
   var hostedServerUrl = "https://dsh.r2049.cn";
   function createRemoteWorkspaceAction(React, portal) {
-    let ServerNotice = createServerNotice(React), HostPairingPanel = createHostPairingPanel(React), RemoteProgressView = createRemoteProgressView(React), DataSavingSwitch = createDataSavingSwitch(React);
+    let ServerNotice = createServerNotice(React), HostPairingPanel = createHostPairingPanel(React), RemoteProgressView = createRemoteProgressView(React), DataSavingSwitch = createDataSavingSwitch(React), ForceRelaySwitch = createForceRelaySwitch(React);
     function useFooterLane(wide) {
       let [form, setForm] = React.useState(wide ? "label" : "icon"), [node, setNode] = React.useState(null);
       return React.useEffect(() => {
@@ -7666,6 +8066,9 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
         } finally {
           setBusy(!1);
         }
+      }, refreshHostStatus = () => {
+        props.control("status").then((next) => setStatus(next)).catch(() => {
+        });
       }, logoutRemote = async () => {
         qrFlowRun.current += 1, progressRun.current += 1, setBusy(!0), setError(void 0);
         try {
@@ -7856,7 +8259,80 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
           "aria-label": remoteActionLabel,
           onClick: () => void (remoteActive && !reauth ? openLocalWorkspaces() : show())
         }, computerIcon, updateDot)
-      ), compact = sidebarEntry === "compact" && props.wide && props.portal !== void 0;
+      ), compact = sidebarEntry === "compact" && props.wide && props.portal !== void 0, hostReady = status?.hostAuthorizationAvailable === !0 && status?.host?.authorized === !0 && status?.host?.accountRequired !== !0, hostControlCard = React.createElement(
+        "section",
+        {
+          className: "dshRemoteControlCard",
+          "aria-label": t("localControlAndDataSaving")
+        },
+        React.createElement(
+          "div",
+          { className: "dshRemotePanelHead" },
+          React.createElement(
+            "div",
+            null,
+            React.createElement("h2", { className: "dshRemotePanelTitle" }, t("localControlAndDataSaving")),
+            React.createElement("p", { className: "dshRemotePanelSub" }, t("localControlAndDataSavingHint"))
+          ),
+          React.createElement(
+            "span",
+            { className: `dshRemoteStatusPill ${hostReady ? "isOnline" : "isOffline"}` },
+            React.createElement("i", { className: "dshRemoteStatusDot", "aria-hidden": !0 }),
+            React.createElement("span", null, t(hostReady ? "hostReady" : "hostNotReady"))
+          )
+        ),
+        status?.hostAuthorizationAvailable === !0 ? React.createElement(
+          "div",
+          { className: "dshRemoteRow" },
+          React.createElement(
+            "div",
+            { className: "dshRemoteRowText" },
+            React.createElement("strong", null, t("allowControlDevice")),
+            React.createElement("p", null, t("allowControlHint"))
+          ),
+          React.createElement(
+            "label",
+            { className: "dshRemoteToggle" },
+            React.createElement("input", {
+              type: "checkbox",
+              role: "switch",
+              disabled: busy,
+              "aria-label": t("allowControlDevice"),
+              checked: status.host?.authorized === !0,
+              onChange: (event) => void setCurrentDeviceControl(event.target.checked)
+            }),
+            React.createElement("span", { className: "dshRemoteToggleTrack", "aria-hidden": !0 })
+          )
+        ) : null,
+        status?.hostAuthorizationAvailable === !0 ? React.createElement(
+          "div",
+          { className: "dshRemoteRow" },
+          React.createElement(
+            "div",
+            { className: "dshRemoteRowText" },
+            React.createElement("strong", null, t("connectedDevices")),
+            React.createElement("p", null, connectedCount > 0 ? t("connectedDevicesHint", { count: connectedCount }) : t("noConnectedClients"))
+          ),
+          connectedMenu
+        ) : null,
+        status?.hostAuthorizationAvailable === !0 ? React.createElement("hr", { className: "dshRemoteDivider" }) : null,
+        React.createElement(DataSavingSwitch, {
+          control: props.control,
+          t,
+          disabled: busy,
+          onChanged: () => {
+            refreshHostStatus();
+          }
+        }),
+        React.createElement(ForceRelaySwitch, {
+          control: props.control,
+          t,
+          disabled: busy,
+          onChanged: () => {
+            refreshHostStatus();
+          }
+        })
+      );
       return React.createElement(
         React.Fragment,
         null,
@@ -7926,11 +8402,6 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
               disabled: busy,
               onClick: () => void openLocalWorkspaces()
             }, t("openLocalWorkspaces")) : null,
-            React.createElement(DataSavingSwitch, {
-              control: props.control,
-              t,
-              disabled: busy
-            }),
             React.createElement(
               React.Fragment,
               null,
@@ -7938,6 +8409,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
               needsAuthorization ? React.createElement(
                 "section",
                 { className: "dshRemoteEnable" },
+                React.createElement("span", { className: "dshRemoteLoginBadge", "aria-hidden": !0 }, computerIcon),
                 React.createElement(
                   "div",
                   { className: "dshRemoteLoginHeading" },
@@ -8172,82 +8644,105 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
                 React.Fragment,
                 null,
                 selectedHost === void 0 ? React.createElement(
-                  "section",
-                  { className: "dshRemoteHosts", "aria-label": t("chooseHost") },
-                  status?.hostAuthorizationAvailable && status.host?.accountRequired ? React.createElement(
-                    "section",
-                    { className: "dshRemoteHostAccount" },
-                    React.createElement("strong", null, t("thisMachineHost")),
-                    React.createElement("p", null, t("hostSignInHint")),
-                    React.createElement(
-                      "div",
-                      { className: "dshRemoteLogin" },
-                      hostVerification.fields(
-                        t,
-                        busy,
-                        React.createElement("input", { type: "email", value: hostEmail, disabled: busy, autoComplete: "username", placeholder: t("serverAccountEmail"), "aria-label": t("serverAccountEmail"), onChange: (event) => setHostEmail(event.target.value) }),
-                        React.createElement("input", { type: "password", value: hostPassword, disabled: busy, autoComplete: "current-password", placeholder: t("serverAccountPassword"), "aria-label": t("serverAccountPassword"), onChange: (event) => setHostPassword(event.target.value) })
-                      ),
-                      React.createElement("button", { type: "button", disabled: busy || (hostVerification.pending ? !hostVerification.ready : hostEmail.trim() === "" || hostPassword === ""), onClick: () => void authorizeHost("account") }, t(busy ? "signingIn" : "signInRegisterHost")),
-                      React.createElement("input", { value: hostRegistrationCode, disabled: busy, autoComplete: "one-time-code", placeholder: t("hostRegistrationCode"), "aria-label": t("hostRegistrationCode"), onChange: (event) => setHostRegistrationCode(event.target.value) }),
-                      React.createElement("button", { type: "button", disabled: busy || hostRegistrationCode.trim() === "", onClick: () => void authorizeHost("code") }, t(busy ? "registering" : "useRegistrationCode"))
-                    )
-                  ) : null,
+                  React.Fragment,
+                  null,
+                  hostControlCard,
                   React.createElement(
-                    "div",
-                    { className: "dshRemoteSectionHeading" },
+                    "section",
+                    { className: "dshRemoteHosts", "aria-label": t("chooseHost") },
+                    status?.hostAuthorizationAvailable && status.host?.accountRequired ? React.createElement(
+                      "section",
+                      { className: "dshRemoteHostAccount" },
+                      React.createElement("strong", null, t("thisMachineHost")),
+                      React.createElement("p", null, t("hostSignInHint")),
+                      React.createElement(
+                        "div",
+                        { className: "dshRemoteLogin" },
+                        hostVerification.fields(
+                          t,
+                          busy,
+                          React.createElement("input", { type: "email", value: hostEmail, disabled: busy, autoComplete: "username", placeholder: t("serverAccountEmail"), "aria-label": t("serverAccountEmail"), onChange: (event) => setHostEmail(event.target.value) }),
+                          React.createElement("input", { type: "password", value: hostPassword, disabled: busy, autoComplete: "current-password", placeholder: t("serverAccountPassword"), "aria-label": t("serverAccountPassword"), onChange: (event) => setHostPassword(event.target.value) })
+                        ),
+                        React.createElement("button", { type: "button", disabled: busy || (hostVerification.pending ? !hostVerification.ready : hostEmail.trim() === "" || hostPassword === ""), onClick: () => void authorizeHost("account") }, t(busy ? "signingIn" : "signInRegisterHost")),
+                        React.createElement("input", { value: hostRegistrationCode, disabled: busy, autoComplete: "one-time-code", placeholder: t("hostRegistrationCode"), "aria-label": t("hostRegistrationCode"), onChange: (event) => setHostRegistrationCode(event.target.value) }),
+                        React.createElement("button", { type: "button", disabled: busy || hostRegistrationCode.trim() === "", onClick: () => void authorizeHost("code") }, t(busy ? "registering" : "useRegistrationCode"))
+                      )
+                    ) : null,
                     React.createElement(
                       "div",
-                      { className: "dshRemoteSectionTitle" },
-                      React.createElement("strong", null, t(status?.host?.pairingHostOnly ? "thisMachineHost" : "chooseHost")),
-                      status?.serverUrl !== void 0 && !status.host?.pairingHostOnly ? React.createElement("a", {
-                        className: "dshRemoteManageHosts",
-                        href: `${status.serverUrl}/app/hosts`,
-                        target: "_blank",
-                        rel: "noreferrer",
-                        title: t("manageHosts")
-                      }, t("manageHosts")) : null,
-                      status?.hostAuthorizationAvailable ? React.createElement(
+                      { className: "dshRemoteSectionHeading" },
+                      React.createElement(
                         "div",
-                        { className: "dshRemoteHostControlToggle" },
-                        React.createElement("span", null, t("allowControlDevice")),
-                        React.createElement("input", {
-                          type: "checkbox",
-                          role: "switch",
-                          disabled: busy,
-                          "aria-label": t("allowControlDevice"),
-                          checked: status.host?.authorized === !0,
-                          onChange: (event) => void setCurrentDeviceControl(event.target.checked)
-                        })
-                      ) : null,
-                      connectedMenu
-                    )
-                  ),
-                  React.createElement("div", {
-                    className: `dshRemoteHostList${connectingHost === void 0 ? "" : " isCollapsed"}`,
-                    "aria-busy": refreshingHosts || connectingHost !== void 0
-                  }, listedHosts.length === 0 ? error !== void 0 ? null : React.createElement("p", null, t(status?.host?.pairingHostOnly ? "pairingHostOnlyDetail" : "noRemoteHosts")) : listedHosts.map((device) => React.createElement(
-                    "button",
-                    {
-                      type: "button",
-                      key: device.deviceId,
-                      disabled: busy || serverUnavailable || !device.online,
-                      "aria-current": connectingHost?.deviceId === device.deviceId ? "true" : void 0,
-                      onClick: () => void selectHost(device)
-                    },
-                    React.createElement(
-                      "span",
-                      null,
-                      React.createElement("strong", null, device.name),
-                      React.createElement("small", null, [
+                        { className: "dshRemoteSectionTitle" },
+                        React.createElement("strong", null, t(status?.host?.pairingHostOnly ? "thisMachineHost" : "chooseHost")),
+                        status?.serverUrl !== void 0 && !status.host?.pairingHostOnly ? React.createElement("a", {
+                          className: "dshRemoteManageHosts",
+                          href: `${status.serverUrl}/app/hosts`,
+                          target: "_blank",
+                          rel: "noreferrer",
+                          title: t("manageHosts")
+                        }, t("manageHosts")) : null
+                      )
+                    ),
+                    React.createElement("div", {
+                      className: `dshRemoteHostList${connectingHost === void 0 ? "" : " isCollapsed"}`,
+                      "aria-busy": refreshingHosts || connectingHost !== void 0
+                    }, listedHosts.length === 0 ? error !== void 0 ? null : React.createElement("p", null, t(status?.host?.pairingHostOnly ? "pairingHostOnlyDetail" : "noRemoteHosts")) : listedHosts.map((device) => {
+                      let meta = [
                         formatPlatform(device.platform),
                         device.harnessVersion === void 0 ? void 0 : t("harnessVersion", { version: device.harnessVersion }),
                         device.clientVersion === void 0 ? void 0 : t("pluginVersion", { version: device.clientVersion }),
                         deviceUpdateAvailable(device) ? t("updateAvailableTag") : void 0
-                      ].filter(Boolean).join(" \xB7 "))
-                    ),
-                    React.createElement("small", null, t(serverUnavailable ? "unavailable" : device.online ? "online" : "offline"))
-                  )))
+                      ].filter((value) => value !== void 0), statusText = t(serverUnavailable ? "unavailable" : device.online ? "online" : "offline");
+                      return React.createElement(
+                        "button",
+                        {
+                          type: "button",
+                          key: device.deviceId,
+                          className: `dshRemoteHostRow${device.online && !serverUnavailable ? " isOnline" : " isOffline"}`,
+                          disabled: busy || serverUnavailable || !device.online,
+                          "aria-current": connectingHost?.deviceId === device.deviceId ? "true" : void 0,
+                          onClick: () => void selectHost(device)
+                        },
+                        React.createElement(
+                          "span",
+                          { className: "dshRemoteHostRowMain" },
+                          React.createElement("span", { className: "dshRemoteHostAvatar", "aria-hidden": !0 }, computerIcon),
+                          React.createElement(
+                            "span",
+                            { className: "dshRemoteHostInfo" },
+                            React.createElement(
+                              "span",
+                              { className: "dshRemoteHostNameLine" },
+                              React.createElement("i", { className: "dshRemoteHostDot", "aria-hidden": !0 }),
+                              React.createElement("strong", null, device.name)
+                            ),
+                            React.createElement(
+                              "span",
+                              { className: "dshRemoteHostMeta" },
+                              ...meta.map((text, index) => React.createElement("span", {
+                                key: `${device.deviceId}-meta-${index}`,
+                                className: "dshRemoteMetaPill"
+                              }, text))
+                            )
+                          )
+                        ),
+                        React.createElement(
+                          "span",
+                          { className: "dshRemoteHostRowSide" },
+                          React.createElement(
+                            "span",
+                            {
+                              className: `dshRemoteStatusPill ${serverUnavailable || !device.online ? "isOffline" : "isOnline"}`
+                            },
+                            React.createElement("i", { className: "dshRemoteStatusDot", "aria-hidden": !0 }),
+                            React.createElement("span", null, statusText)
+                          )
+                        )
+                      );
+                    }))
+                  )
                 ) : null,
                 React.createElement(RemoteProgressView, { progress, t }),
                 selectedHost === void 0 ? connectingHost === void 0 ? React.createElement(

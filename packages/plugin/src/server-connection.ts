@@ -129,6 +129,7 @@ export class HostServerConnection {
   private reconnectRequested = false
   private resumeQueued = false
   private authRecoveryAttempted = false
+  private connectionGeneration = 0
   private rtcFactory?: RtcPeerConnectionFactory
   private negotiatedCapabilities: string[] = ['transport.relay']
   private controlFrameLimits: ControlFrameByteLimits = {}
@@ -174,6 +175,7 @@ export class HostServerConnection {
 
   async stop(): Promise<void> {
     this.stopped = true
+    this.connectionGeneration += 1
     this.reconnectRequested = false
     this.retryWake?.()
     this.retryWake = undefined
@@ -216,9 +218,11 @@ export class HostServerConnection {
   isReconnecting(): boolean { return !this.online && !this.stopped && this.running !== undefined }
 
   reconnect(): void {
+    this.connectionGeneration += 1
     this.online = false
     this.terminalError = undefined
     this.stopped = false
+    if (this.config.forceRelay) void this.reclaimWebRtcTransports()
     if (this.running === undefined) {
       this.start()
       return
@@ -283,17 +287,44 @@ export class HostServerConnection {
     }
   }
 
+  private isTunnelGenerationCurrent(tunnel: PendingTunnel, generation = this.connectionGeneration): boolean {
+    return !this.stopped
+      && generation === this.connectionGeneration
+      && this.tunnels.get(tunnel.connectionId) === tunnel
+  }
+
+  private async reclaimWebRtcTransports(): Promise<void> {
+    const closing: Promise<void>[] = []
+    for (const tunnel of this.tunnels.values()) {
+      const rtc = tunnel.rtc
+      if (rtc !== undefined) {
+        tunnel.rtc = undefined
+        closing.push(rtc.close().catch(() => undefined))
+      }
+      const draining = tunnel.drainingRtcs
+      if (draining !== undefined && draining.size > 0) {
+        const stale = [...draining]
+        draining.clear()
+        for (const rtcLeg of stale) closing.push(rtcLeg.close().catch(() => undefined))
+      }
+    }
+    if (closing.length > 0) await Promise.allSettled(closing)
+  }
+
   private async connectOnce(): Promise<void> {
+    const generation = ++this.connectionGeneration
     const gatewayBaseUrl = await this.api.discoverHostGateway(this.identity) ?? this.api.baseUrl
-    if (this.stopped) return
+    if (this.stopped || generation !== this.connectionGeneration) return
     if (this.gatewayBaseUrl !== undefined && gatewayBaseUrl !== this.gatewayBaseUrl) await this.dropTunnels()
+    if (this.stopped || generation !== this.connectionGeneration) return
     this.gatewayBaseUrl = gatewayBaseUrl
     const credentials = await this.api.authenticate(this.identity)
-    if (this.stopped) return
+    if (this.stopped || generation !== this.connectionGeneration) return
     const offeredCapabilities = this.rtcFactoryProvider === undefined || this.config.forceRelay
       ? [RELAY_RESUME_CAPABILITY, ATTENTION_SIGNAL_CAPABILITY, 'transport.relay', 'transport.relay.attach', ...this.hostCapabilities()]
       : [WEBRTC_RESUME_CAPABILITY, RELAY_RESUME_CAPABILITY, ATTENTION_SIGNAL_CAPABILITY, 'transport.lan', 'transport.p2p', 'transport.turn', 'transport.relay', 'transport.relay.attach', ...this.hostCapabilities()]
     const recoveryTickets = [...this.tunnels.values()].flatMap(tunnel => tunnel.lease?.recoveryTicket() ?? []).slice(0, 64)
+    if (this.stopped || generation !== this.connectionGeneration) return
     let socket: WebSocketLike
     try { socket = this.createWebSocket(websocketUrl(gatewayBaseUrl)) }
     catch (error) {
@@ -355,6 +386,7 @@ export class HostServerConnection {
           this.forceCloseSocket = undefined
         }
         const preserve = this.config.reconnect.enabled && !this.stopped && !this.reconnectRequested
+          && generation === this.connectionGeneration
           && (error === undefined ? retainOnClose : isRetryable(error)) && !invalidControl && !TERMINAL_AUTH_ERRORS.has(this.terminalError ?? '')
           && [...this.tunnels.values()].some(tunnel => tunnel.lease?.canDetach())
         const cleanup = preserve
@@ -513,6 +545,10 @@ export class HostServerConnection {
       ;(upgradeTimer as { unref?: () => void }).unref?.()
       socket.onopen = () => {
         if (settled || closing || this.socket !== socket) return
+        if (generation !== this.connectionGeneration) {
+          try { socket.close(1000, 'connection superseded') } catch { /* stale socket cleanup */ }
+          return
+        }
         if (upgradeTimer !== undefined) {
           clearTimeout(upgradeTimer)
           upgradeTimer = undefined
@@ -533,7 +569,7 @@ export class HostServerConnection {
         })
       }
       socket.onmessage = event => {
-        if (settled || closing || this.socket !== socket) return
+        if (settled || closing || this.socket !== socket || generation !== this.connectionGeneration) return
         try {
           const preview = decodeControl(event.data, this.controlFrameLimits)
           if (preview.type === 'error') {
@@ -549,7 +585,7 @@ export class HostServerConnection {
           // Malformed frames are handled in order by messageQueue below.
         }
         messageQueue = messageQueue.then(async () => {
-          if (settled || this.socket !== socket) return
+          if (settled || this.socket !== socket || generation !== this.connectionGeneration) return
           const frame = decodeControl(event.data, this.controlFrameLimits)
           this.lastActiveAt = Date.now()
           if (acknowledged) armLiveness()
@@ -854,6 +890,8 @@ export class HostServerConnection {
   }
 
   private async completeHandshake(tunnel: PendingTunnel, payload: SecureHandshakePayload): Promise<void> {
+    const channelGeneration = this.connectionGeneration
+    const forceRelayAtChannelCreation = this.config.forceRelay
     tunnel.noise.readHandshake(fromBase64Url(payload.data))
     const reply = tunnel.noise.writeHandshake()
     if (!tunnel.noise.complete) throw new ControlConnectionError('SECURE_CHANNEL_FAILED', 'Noise IK handshake did not complete.')
@@ -895,17 +933,25 @@ export class HostServerConnection {
       currentMode: () => channel.mode,
       outboundCounter: () => channel.outboundCounter,
       loadRtcFactory: async () => {
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration
+          || this.tunnels.get(tunnel.connectionId) !== tunnel) return undefined
         if (this.rtcFactory === undefined && this.rtcFactoryProvider !== undefined) {
           this.rtcFactory = await this.rtcFactoryProvider().catch(() => undefined)
         }
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration
+          || this.tunnels.get(tunnel.connectionId) !== tunnel) return undefined
         return this.rtcFactory
       },
       fetchIceServers: async id => {
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration
+          || this.tunnels.get(tunnel.connectionId) !== tunnel) return []
         const servers = await this.api.turnCredentials(id, this.gatewayBaseUrl).catch(() => [] as RtcIceServer[])
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration
+          || this.tunnels.get(tunnel.connectionId) !== tunnel) return []
         return tunnel.preferredTransports.includes('turn') ? servers : stunOnlyIceServers(servers)
       },
       onReceiveSequencedCiphertext: (counter, ciphertext, source) => {
-        if (this.tunnels.get(tunnel.connectionId) !== tunnel || tunnel.channel !== channel) return
+        if (this.config.forceRelay || this.tunnels.get(tunnel.connectionId) !== tunnel || tunnel.channel !== channel) return
         try {
           channel.receive(counter, ciphertext, source)
         } catch {
@@ -913,6 +959,11 @@ export class HostServerConnection {
         }
       },
       adoptRtc: async (rtc, upgradedMode, attemptId, adoptOptions) => {
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration
+          || this.tunnels.get(tunnel.connectionId) !== tunnel) {
+          await rtc.close().catch(() => undefined)
+          throw new Error('WebRTC transport upgrade is no longer allowed.')
+        }
         const prevRtc = tunnel.rtc
         const drainingRtc = prevRtc !== undefined && prevRtc !== rtc ? prevRtc : undefined
         const drainingDataSocket = drainingRtc === undefined ? tunnel.dataSocket : undefined
@@ -969,6 +1020,12 @@ export class HostServerConnection {
                   },
               adoptOptions?.awaitPeerCloseBeforeDispose,
             )
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration
+          || this.tunnels.get(tunnel.connectionId) !== tunnel) {
+          if (tunnel.rtc === rtc) tunnel.rtc = undefined
+          await rtc.close().catch(() => undefined)
+          throw new Error('WebRTC transport upgrade was superseded.')
+        }
         return endCounter
       },
       confirmPreviousLegDrain: (attemptId, clientPreviousLegEndCounter) =>
@@ -978,6 +1035,11 @@ export class HostServerConnection {
     }))
     tunnel.channel = channel
     await this.connections.accept(channel)
+    if (channelGeneration !== this.connectionGeneration || this.tunnels.get(tunnel.connectionId) !== tunnel
+      || (this.config.forceRelay && !forceRelayAtChannelCreation && viaWebRtc)) {
+      await channel.close('CONNECTION_FAILED').catch(() => undefined)
+      return
+    }
     // Publish the responder handshake only after the channel is registered.
     // The Client starts its first RPC as soon as step 2 arrives; sending the
     // reply earlier lets WebRTC deliver that RPC while tunnel.channel is still
@@ -1070,9 +1132,18 @@ export class HostServerConnection {
       this.logger.warn('webrtc offer ignored: forceRelay is enabled', { connectionId: shortId(tunnel.connectionId) })
       return
     }
+    const offerGeneration = this.connectionGeneration
+    const offerContextValid = (): boolean => !this.stopped
+      && !this.config.forceRelay
+      && offerGeneration === this.connectionGeneration
+      && this.tunnels.get(tunnel.connectionId) === tunnel
+      && tunnel.transport === 'negotiating'
+      && tunnel.channel === undefined
+    if (!offerContextValid()) return
     tunnel.rtcOfferCount = (tunnel.rtcOfferCount ?? 0) + 1
     if (this.rtcFactory === undefined && this.rtcFactoryProvider !== undefined) {
       this.rtcFactory = await this.rtcFactoryProvider().catch(() => undefined)
+      if (!offerContextValid() || tunnel.rtc !== undefined) return
     }
     if (this.rtcFactory === undefined) {
       // No Node RTC backend on this Host (webrtc plan §6.2): drop the offer so
@@ -1080,6 +1151,7 @@ export class HostServerConnection {
       this.logger.warn('webrtc offer ignored: no RTC backend available', { connectionId: shortId(tunnel.connectionId) })
       return
     }
+    if (!offerContextValid() || tunnel.rtc !== undefined) return
     let iceServers: RtcIceServer[] = []
     try {
       iceServers = await this.api.turnCredentials(tunnel.connectionId, this.gatewayBaseUrl)
@@ -1089,16 +1161,37 @@ export class HostServerConnection {
         code: errorCode(error),
       })
     }
-    // Authorization/credentials can finish after this connection was dropped
-    // or after the initiator gave up and selected the relay data plane.
-    if (this.stopped || this.tunnels.get(tunnel.connectionId) !== tunnel || tunnel.rtc !== undefined
-      || tunnel.channel !== undefined || tunnel.transport !== 'negotiating') return
+    // Authorization/credentials can finish after this connection was dropped,
+    // after forceRelay was enabled, after a reconnect generation changed, or
+    // after the initiator gave up and selected the relay data plane.
+    if (!offerContextValid() || tunnel.rtc !== undefined) return
     if (!tunnel.preferredTransports.includes('turn')) iceServers = stunOnlyIceServers(iceServers)
-    const rtc = new RtcDataChannelTransport({
+    let activeRtc: RtcDataChannelTransport | undefined
+    const discardRtc = (): void => {
+      const current = activeRtc
+      if (current === undefined) return
+      if (tunnel.rtc === current) tunnel.rtc = undefined
+      activeRtc = undefined
+      void current.close().catch(() => undefined)
+    }
+    const rtcReady = (): boolean => activeRtc !== undefined
+      && tunnel.rtc === activeRtc
+      && offerContextValid()
+    const candidateRtc = new RtcDataChannelTransport({
       role: 'responder',
       factory: this.rtcFactory,
       iceServers,
-      onSignal: signal => this.sendRtcSignal(tunnel, signal),
+      onSignal: signal => {
+        if (!rtcReady()) {
+          discardRtc()
+          return
+        }
+        if (!this.config.forceRelay && offerGeneration === this.connectionGeneration) {
+          this.sendRtcSignal(tunnel, signal)
+        } else {
+          discardRtc()
+        }
+      },
       negotiateTimeoutMs: this.webRtcNegotiateTimeoutMs,
       label: `host<-${tunnel.peer.deviceId}`,
       onDiagnostic: event => {
@@ -1112,31 +1205,55 @@ export class HostServerConnection {
         })
       },
     })
-    tunnel.rtc = rtc
-    rtc.onMessage(data => tunnel.channel?.receive(undefined, data))
-    rtc.onClose(() => {
-      void this.handleRtcFailed(tunnel, rtc, new RtcConnectError('RTC_CLOSED', 'WebRTC data channel closed.'))
+    activeRtc = candidateRtc
+    if (!offerContextValid() || tunnel.rtc !== undefined) {
+      discardRtc()
+      return
+    }
+    tunnel.rtc = candidateRtc
+    candidateRtc.onMessage(data => tunnel.channel?.receive(undefined, data))
+    candidateRtc.onClose(() => {
+      void this.handleRtcFailed(tunnel, candidateRtc, new RtcConnectError('RTC_CLOSED', 'WebRTC data channel closed.'))
     })
-    rtc.onError(error => {
-      void this.handleRtcFailed(tunnel, rtc, error)
+    candidateRtc.onError(error => {
+      void this.handleRtcFailed(tunnel, candidateRtc, error)
     })
-    void rtc.connect().then(() => {
-      this.handleRtcOpened(tunnel, rtc.selectedTransport() ?? 'p2p')
+    void candidateRtc.connect().then(() => {
+      if (!rtcReady()) {
+        discardRtc()
+        return
+      }
+      this.handleRtcOpened(tunnel, candidateRtc.selectedTransport() ?? 'p2p')
     }).catch(error => {
-      void this.handleRtcFailed(tunnel, rtc, asError(error))
+      if (!rtcReady()) {
+        discardRtc()
+        return
+      }
+      void this.handleRtcFailed(tunnel, candidateRtc, asError(error))
     })
-    rtc.handleSignal({ type: 'offer', sdp: payload.sdp })
+    candidateRtc.handleSignal({ type: 'offer', sdp: payload.sdp })
+    if (!rtcReady()) {
+      discardRtc()
+      return
+    }
     // Candidates that arrived while the RTC backend / TURN credentials were
     // still loading. The data-channel transport buffers them itself until the
     // remote description is set, so replay order is safe.
     const buffered = tunnel.pendingIce
     if (buffered !== undefined) {
       tunnel.pendingIce = undefined
-      for (const candidate of buffered) rtc.handleSignal({ type: 'ice', candidate })
+      for (const candidate of buffered) {
+        if (!rtcReady()) {
+          discardRtc()
+          return
+        }
+        candidateRtc.handleSignal({ type: 'ice', candidate })
+      }
     }
   }
 
   private handleSignalIce(payload: SignalIcePayload): void {
+    if (this.config.forceRelay) return
     if (!this.canUseWebRtc()) {
       throw new ControlConnectionError('INVALID_MESSAGE', 'Server forwarded WebRTC signaling without negotiating it.')
     }
@@ -1238,6 +1355,7 @@ export class HostServerConnection {
   }
 
   private sendRtcSignal(tunnel: PendingTunnel, signal: RtcSignal): void {
+    if (this.config.forceRelay) return
     if (signal.type === 'answer') {
       this.sendControl('signal.answer', {
         connectionId: tunnel.connectionId,
@@ -1255,6 +1373,12 @@ export class HostServerConnection {
 
   private handleRtcOpened(tunnel: PendingTunnel, selected: RtcSelectedTransport): void {
     if (this.tunnels.get(tunnel.connectionId) !== tunnel || tunnel.rtc === undefined) return
+    if (this.config.forceRelay && !this.stopped) {
+      const rtc = tunnel.rtc
+      tunnel.rtc = undefined
+      void Promise.resolve(rtc.close?.()).catch(() => undefined)
+      return
+    }
     const wireSelected = selected === 'lan'
       && !this.negotiatedCapabilities.includes('transport.lan')
       && this.negotiatedCapabilities.includes('transport.p2p')
@@ -1582,7 +1706,16 @@ export class HostServerConnection {
       tunnel.lease?.stop()
       tunnel.abortDataSocketOpen?.()
       tunnel.relayPacer?.close()
-      if (tunnel.rtc !== undefined) await tunnel.rtc.close()
+      try {
+        if (tunnel.rtc !== undefined) await tunnel.rtc.close()
+        for (const stale of tunnel.drainingRtcs ?? []) await stale.close().catch(() => undefined)
+        tunnel.drainingRtcs?.clear()
+      } catch (error) {
+        this.logger.warn('remote connection RTC cleanup failed', {
+          connectionId: shortId(tunnel.connectionId),
+          reason: diagnosticReason(error),
+        })
+      }
       const dataSocket = tunnel.dataSocket
       tunnel.dataSocket = undefined
       tunnel.dataReady = false

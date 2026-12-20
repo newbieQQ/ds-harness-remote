@@ -128477,7 +128477,7 @@ var PluginControlRuntime = class {
     this.logStore = logStore;
     this.modelShare = modelShare;
   }
-  dataSavingQueue = Promise.resolve();
+  settingsWriteQueue = Promise.resolve();
   logoutFlight;
   serverSwitchFlight;
   startupFailure;
@@ -128539,6 +128539,7 @@ var PluginControlRuntime = class {
         return ok3(view);
       }
       if (endpoint === "settings.dataSaving.set") return ok3(await this.setDataSaving(payload));
+      if (endpoint === "settings.forceRelay.set") return ok3(await this.setForceRelay(payload));
       if (endpoint === "settings.development.set") return ok3(await this.setDevelopment(payload));
       if (endpoint === "settings.appearance.set") return ok3(await this.setAppearance(payload));
       if (endpoint === "settings.notifications.set") return ok3(await this.setNotifications(payload));
@@ -128668,11 +128669,13 @@ var PluginControlRuntime = class {
     }
     const current = editableConfig(resolveConfig(this.settings.get()));
     if (value.role === "client" && this.host?.hostStatus?.()?.pairingHostOnly) throw new ClientModeError("DEVICE_SCOPE_REQUIRED", "This Host only accepts incoming connections.");
+    const role2 = value.role;
+    const serverUrl = value.serverUrl;
     const next = resolveConfig({
       ...current,
-      role: value.role,
-      serverUrl: value.serverUrl,
-      ...value.role === "host" ? { hostControl: { enabled: true } } : {}
+      role: role2,
+      serverUrl,
+      ...role2 === "host" ? { hostControl: { enabled: true } } : {}
     });
     if (!this.storageAvailable && this.startupFailure instanceof Error) {
       throw this.startupFailure;
@@ -128701,14 +128704,27 @@ var PluginControlRuntime = class {
         await this.client?.authorizeHostByDefault();
       }
     }
-    await this.settings.replace(editableConfig(next));
-    if (value.role === "host") {
-      this.config.hostControl = { enabled: true };
-      this.client?.setHostControlEnabled?.(true);
-    }
+    await this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) {
+        throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      }
+      const latest = editableConfig(resolveConfig(this.settings.get()));
+      const persisted = resolveConfig({
+        ...latest,
+        role: role2,
+        serverUrl,
+        ...role2 === "host" ? { hostControl: { enabled: true } } : {}
+      });
+      await this.settings.replace(editableConfig(persisted));
+      this.config = persisted;
+      if (role2 === "host") {
+        this.config.hostControl = { enabled: true };
+        this.client?.setHostControlEnabled?.(true);
+      }
+    });
     return {
       status: "authorized",
-      role: value.role,
+      role: role2,
       ...authorization.account === void 0 ? {} : { account: authorization.account },
       settings: await this.settingsView()
     };
@@ -128801,25 +128817,31 @@ var PluginControlRuntime = class {
     if (typeof value.serverUrl !== "string") {
       throw new ClientModeError("INVALID_MESSAGE", "Server URL is required.");
     }
-    const next = resolveConfig({ ...this.settings.get(), serverUrl: value.serverUrl });
-    await this.settings.replace(editableConfig(next));
-    if (this.switchServer !== void 0) {
-      if (next.serverUrl !== this.config.serverUrl || this.startupFailure !== void 0) {
-        try {
-          const runtimes = await this.switchServer(next);
-          this.client = runtimes.client;
-          this.host = runtimes.host;
-          this.clearStartupFailure();
-        } catch (error62) {
-          this.config = next;
-          this.setStartupFailure(error62);
-          throw error62;
-        }
+    const serverUrl = value.serverUrl;
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) {
+        throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
       }
-      this.config = next;
-      return { ...await this.settingsView(), applies: "live" };
-    }
-    return this.settingsView();
+      const next = resolveConfig({ ...this.settings.get(), serverUrl });
+      await this.settings.replace(editableConfig(next));
+      if (this.switchServer !== void 0) {
+        if (next.serverUrl !== this.config.serverUrl || this.startupFailure !== void 0) {
+          try {
+            const runtimes = await this.switchServer(next);
+            this.client = runtimes.client;
+            this.host = runtimes.host;
+            this.clearStartupFailure();
+          } catch (error62) {
+            this.config = next;
+            this.setStartupFailure(error62);
+            throw error62;
+          }
+        }
+        this.config = next;
+        return { ...await this.settingsView(), applies: "live" };
+      }
+      return this.settingsView();
+    });
   }
   async resetIdentity(payload) {
     if (this.serverSwitchFlight !== void 0) {
@@ -128875,14 +128897,21 @@ var PluginControlRuntime = class {
     if (role2 !== "host" && role2 !== "client") {
       throw new ClientModeError("INVALID_MESSAGE", "Role must be Host or Client.");
     }
-    const current = editableConfig(resolveConfig(this.settings.get()));
-    const currentRole = current.role === "client" ? "client" : "host";
-    if (role2 === "client" && this.host?.hostStatus?.()?.pairingHostOnly) throw new ClientModeError("DEVICE_SCOPE_REQUIRED", "This Host only accepts incoming Remote connections.");
-    if (role2 !== currentRole && current.serverUrl !== void 0 && await this.association(current.serverUrl, role2) === void 0) {
-      await this.authorizeOwnedRole(current.serverUrl, currentRole, role2);
-    }
-    await this.settings.replace({ ...current, role: role2 });
-    return this.settingsView();
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) {
+        throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      }
+      const current = editableConfig(resolveConfig(this.settings.get()));
+      const currentRole = current.role === "client" ? "client" : "host";
+      if (role2 === "client" && this.host?.hostStatus?.()?.pairingHostOnly) throw new ClientModeError("DEVICE_SCOPE_REQUIRED", "This Host only accepts incoming Remote connections.");
+      if (role2 !== currentRole && current.serverUrl !== void 0 && await this.association(current.serverUrl, role2) === void 0) {
+        await this.authorizeOwnedRole(current.serverUrl, currentRole, role2);
+      }
+      const next = resolveConfig({ ...current, role: role2 });
+      await this.settings.replace(editableConfig(next));
+      this.config = next;
+      return this.settingsView();
+    });
   }
   currentLogLevel() {
     if (this.settings === void 0) return this.config.logLevel;
@@ -128921,6 +128950,11 @@ var PluginControlRuntime = class {
     const snapshot2 = await this.logStore.clear();
     return { logLevel, ...snapshot2 };
   }
+  enqueueSettingsWrite(write3) {
+    const run2 = this.settingsWriteQueue.catch(() => void 0).then(write3);
+    this.settingsWriteQueue = run2.then(() => void 0, () => void 0);
+    return run2;
+  }
   setDataSaving(payload) {
     if (this.settings === void 0) {
       return Promise.reject(new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile."));
@@ -128930,7 +128964,7 @@ var PluginControlRuntime = class {
       return Promise.reject(new ClientModeError("INVALID_MESSAGE", "Data saving mode must be off, go, or pro."));
     }
     const mode2 = value.mode;
-    const run2 = this.dataSavingQueue.catch(() => void 0).then(async () => {
+    return this.enqueueSettingsWrite(async () => {
       if (this.settings === void 0) {
         throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
       }
@@ -128941,8 +128975,27 @@ var PluginControlRuntime = class {
       this.host?.setDataSavingMode?.(mode2);
       return this.settingsView();
     });
-    this.dataSavingQueue = run2.then(() => void 0, () => void 0);
-    return run2;
+  }
+  setForceRelay(payload) {
+    if (this.settings === void 0) {
+      return Promise.reject(new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile."));
+    }
+    const value = record12(payload);
+    if (Object.keys(value).length !== 1 || !Object.hasOwn(value, "enabled") || typeof value.enabled !== "boolean") {
+      return Promise.reject(new ClientModeError("INVALID_MESSAGE", "Force relay must be a boolean."));
+    }
+    const enabled = value.enabled;
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) {
+        throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      }
+      const current = editableConfig(resolveConfig(this.settings.get()));
+      const next = resolveConfig({ ...current, forceRelay: enabled });
+      await this.settings.replace(editableConfig(next));
+      this.config = next;
+      await this.host?.setForceRelay?.(enabled);
+      return this.settingsView();
+    });
   }
   async setDevelopment(payload) {
     if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
@@ -128952,34 +129005,52 @@ var PluginControlRuntime = class {
     if (value.terminalEnabled !== void 0 && typeof value.terminalEnabled !== "boolean") throw new ClientModeError("INVALID_MESSAGE", "The terminal switch must be a boolean.");
     if (value.ports !== void 0 && (!Array.isArray(value.ports) || value.ports.some((port) => !Number.isInteger(port)))) throw new ClientModeError("INVALID_MESSAGE", "Loopback ports must be integers.");
     if (value.terminalEnabled === void 0 && value.remoteToolsEnabled === void 0 && value.ports === void 0 && value.debugLogging === void 0) throw new ClientModeError("INVALID_MESSAGE", "A development setting is required.");
-    const current = editableConfig(resolveConfig(this.settings.get()));
-    const next = resolveConfig({
-      ...current,
-      logLevel: value.debugLogging === void 0 ? current.logLevel : value.debugLogging ? "debug" : "info",
-      terminal: { enabled: value.terminalEnabled === void 0 ? current.terminal?.enabled ?? true : value.terminalEnabled },
-      remoteTools: { enabled: value.remoteToolsEnabled === void 0 ? current.remoteTools?.enabled ?? true : value.remoteToolsEnabled },
-      loopback: { ports: value.ports === void 0 ? current.loopback?.ports ?? [] : value.ports }
+    const debugLogging = typeof value.debugLogging === "boolean" ? value.debugLogging : void 0;
+    const remoteToolsEnabled = typeof value.remoteToolsEnabled === "boolean" ? value.remoteToolsEnabled : void 0;
+    const terminalEnabled = typeof value.terminalEnabled === "boolean" ? value.terminalEnabled : void 0;
+    const ports = Array.isArray(value.ports) ? value.ports : void 0;
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      const current = editableConfig(resolveConfig(this.settings.get()));
+      const next = resolveConfig({
+        ...current,
+        logLevel: debugLogging === void 0 ? current.logLevel : debugLogging ? "debug" : "info",
+        terminal: { enabled: terminalEnabled === void 0 ? current.terminal?.enabled ?? true : terminalEnabled },
+        remoteTools: { enabled: remoteToolsEnabled === void 0 ? current.remoteTools?.enabled ?? true : remoteToolsEnabled },
+        loopback: { ports: ports === void 0 ? current.loopback?.ports ?? [] : ports }
+      });
+      await this.settings.replace(editableConfig(next));
+      this.config = next;
+      if (terminalEnabled !== void 0) this.host?.setTerminalEnabled?.(terminalEnabled);
+      if (ports !== void 0) this.host?.setLoopbackPorts?.(ports);
+      return this.settingsView();
     });
-    await this.settings.replace(editableConfig(next));
-    if (value.terminalEnabled !== void 0) this.host?.setTerminalEnabled?.(value.terminalEnabled);
-    if (value.ports !== void 0) this.host?.setLoopbackPorts?.(value.ports);
-    return this.settingsView();
   }
   async setAppearance(payload) {
     if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
     const entry = record12(payload).sidebarEntry;
     if (entry !== "standard" && entry !== "compact") throw new ClientModeError("INVALID_MESSAGE", "The sidebar entry style must be Standard or Compact.");
-    const current = editableConfig(resolveConfig(this.settings.get()));
-    await this.settings.replace(editableConfig(resolveConfig({ ...current, sidebar: { entry } })));
-    return this.settingsView();
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      const current = editableConfig(resolveConfig(this.settings.get()));
+      const next = resolveConfig({ ...current, sidebar: { entry } });
+      await this.settings.replace(editableConfig(next));
+      this.config = next;
+      return this.settingsView();
+    });
   }
   async setNotifications(payload) {
     if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
     const enabled = record12(payload).enabled;
     if (typeof enabled !== "boolean") throw new ClientModeError("INVALID_MESSAGE", "The task notification switch must be a boolean.");
-    const current = editableConfig(resolveConfig(this.settings.get()));
-    await this.settings.replace(editableConfig(resolveConfig({ ...current, notifications: { enabled } })));
-    return this.settingsView();
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      const current = editableConfig(resolveConfig(this.settings.get()));
+      const next = resolveConfig({ ...current, notifications: { enabled } });
+      await this.settings.replace(editableConfig(next));
+      this.config = next;
+      return this.settingsView();
+    });
   }
   async setCodex(payload) {
     if (this.settings === void 0) {
@@ -128999,18 +129070,22 @@ var PluginControlRuntime = class {
     if (typeof enabled !== "boolean") {
       throw new ClientModeError("INVALID_MESSAGE", "Cursor Remote enabled must be a boolean.");
     }
-    const current = editableConfig(resolveConfig(this.settings.get()));
-    const next = resolveConfig({
-      ...current,
-      cursor: { ...current.cursor, enabled },
-      acp: {
-        enabled: enabled || current.acp?.enabled === true,
-        backends: current.acp?.backends?.map((item) => item.id === "cursor" ? { ...item, enabled } : item)
-      }
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      const current = editableConfig(resolveConfig(this.settings.get()));
+      const next = resolveConfig({
+        ...current,
+        cursor: { ...current.cursor, enabled },
+        acp: {
+          enabled: enabled || current.acp?.enabled === true,
+          backends: current.acp?.backends?.map((item) => item.id === "cursor" ? { ...item, enabled } : item)
+        }
+      });
+      await this.settings.replace(editableConfig(next));
+      this.config = next;
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
+      return { ...await this.settingsView(), applies: "live" };
     });
-    await this.settings.replace(editableConfig(next));
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
-    return { ...await this.settingsView(), applies: "live" };
   }
   async setAcp(payload) {
     if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
@@ -129018,17 +129093,20 @@ var PluginControlRuntime = class {
     const backend = value.backend;
     const enabled = value.enabled;
     if (typeof backend !== "string" || typeof enabled !== "boolean") throw new ClientModeError("INVALID_MESSAGE", "ACP backend and enabled are required.");
-    const current = resolveConfig(this.settings.get());
-    if (!current.acp?.backends.some((item) => item.id === backend)) throw new ClientModeError("INVALID_MESSAGE", "Unknown ACP backend.");
-    const backends = current.acp.backends.map((item) => item.id === backend ? { ...item, enabled } : item);
-    await this.settings.replace({
-      ...editableConfig(current),
-      ...backend === "cursor" ? { cursor: { ...current.cursor, enabled } } : {},
-      ...backend === "codex" ? { codex: { ...current.codex, enabled } } : {},
-      acp: { enabled: enabled || current.acp.enabled, backends }
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      const current = resolveConfig(this.settings.get());
+      if (!current.acp?.backends.some((item) => item.id === backend)) throw new ClientModeError("INVALID_MESSAGE", "Unknown ACP backend.");
+      const backends = current.acp.backends.map((item) => item.id === backend ? { ...item, enabled } : item);
+      await this.settings.replace({
+        ...editableConfig(current),
+        ...backend === "cursor" ? { cursor: { ...current.cursor, enabled } } : {},
+        ...backend === "codex" ? { codex: { ...current.codex, enabled } } : {},
+        acp: { enabled: enabled || current.acp.enabled, backends }
+      });
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
+      return { ...await this.settingsView(), applies: "live" };
     });
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
-    return { ...await this.settingsView(), applies: "live" };
   }
   async addAcp(payload) {
     if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
@@ -129042,24 +129120,31 @@ var PluginControlRuntime = class {
     if (!isValidAcpBackendId(id7)) {
       throw new ClientModeError("INVALID_MESSAGE", "ACP backend id must match ^[a-z0-9][a-z0-9_-]{0,31}$ and cannot use reserved names.");
     }
-    const current = resolveConfig(this.settings.get());
-    if (current.acp?.backends.some((item) => item.id === id7)) throw new ClientModeError("INVALID_MESSAGE", "ACP backend already exists.");
     const enabled = value.enabled === true;
-    const backends = [...current.acp?.backends ?? [], { id: id7, command, args: value.args, enabled }];
-    const next = resolveConfig({ ...editableConfig(current), acp: { enabled: enabled || (current.acp?.enabled ?? true), backends } });
-    await this.settings.replace(editableConfig(next));
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
-    return { ...await this.settingsView(), applies: "live" };
+    const args = value.args;
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      const current = resolveConfig(this.settings.get());
+      if (current.acp?.backends.some((item) => item.id === id7)) throw new ClientModeError("INVALID_MESSAGE", "ACP backend already exists.");
+      const backends = [...current.acp?.backends ?? [], { id: id7, command, args, enabled }];
+      const next = resolveConfig({ ...editableConfig(current), acp: { enabled: enabled || (current.acp?.enabled ?? true), backends } });
+      await this.settings.replace(editableConfig(next));
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
+      return { ...await this.settingsView(), applies: "live" };
+    });
   }
   async removeAcp(payload) {
     if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
     const id7 = record12(payload).id;
     if (typeof id7 !== "string" || ["codex", "cursor", "antigravity", "pi", "claude", "opencode", "hermes", "kimi", "copilot"].includes(id7)) throw new ClientModeError("INVALID_MESSAGE", "Only custom ACP backends can be removed.");
-    const current = resolveConfig(this.settings.get());
-    const backends = (current.acp?.backends ?? []).filter((item) => item.id !== id7);
-    await this.settings.replace(editableConfig({ ...current, acp: { enabled: current.acp?.enabled ?? true, backends } }));
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
-    return { ...await this.settingsView(), applies: "live" };
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      const current = resolveConfig(this.settings.get());
+      const backends = (current.acp?.backends ?? []).filter((item) => item.id !== id7);
+      await this.settings.replace(editableConfig({ ...current, acp: { enabled: current.acp?.enabled ?? true, backends } }));
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
+      return { ...await this.settingsView(), applies: "live" };
+    });
   }
   async installOrConfigureAcp(payload) {
     if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
@@ -129070,9 +129155,9 @@ var PluginControlRuntime = class {
     }
     const outcome = await installOrConfigureBackend(backend);
     if (outcome.action === "download_required") {
-      const view2 = await this.settingsView();
+      const view = await this.settingsView();
       return {
-        ...view2,
+        ...view,
         acpInstallResult: {
           backend,
           action: "download_required",
@@ -129096,26 +129181,29 @@ var PluginControlRuntime = class {
       claude: []
     };
     const defaultArgs = defaultArgsMap[backend] ?? ["acp"];
-    const current = resolveConfig(this.settings.get());
-    const existing = current.acp?.backends.some((item) => item.id === backend);
-    const backends = existing ? (current.acp?.backends ?? []).map((item) => item.id === backend ? { ...item, command: detected, enabled: true } : item) : [...current.acp?.backends ?? [], { id: backend, command: detected, enabled: true, args: defaultArgs }];
-    await this.settings.replace({
-      ...editableConfig(current),
-      ...backend === "cursor" ? { cursor: { ...current.cursor, binary: detected, enabled: true } } : {},
-      ...backend === "codex" ? { codex: { ...current.codex, binary: detected, enabled: true } } : {},
-      acp: { enabled: true, backends }
+    return this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) throw new ClientModeError("SETTINGS_UNAVAILABLE", "DSH user settings are unavailable in this profile.");
+      const current = resolveConfig(this.settings.get());
+      const existing = current.acp?.backends.some((item) => item.id === backend);
+      const backends = existing ? (current.acp?.backends ?? []).map((item) => item.id === backend ? { ...item, command: detected, enabled: true } : item) : [...current.acp?.backends ?? [], { id: backend, command: detected, enabled: true, args: defaultArgs }];
+      await this.settings.replace({
+        ...editableConfig(current),
+        ...backend === "cursor" ? { cursor: { ...current.cursor, binary: detected, enabled: true } } : {},
+        ...backend === "codex" ? { codex: { ...current.codex, binary: detected, enabled: true } } : {},
+        acp: { enabled: true, backends }
+      });
+      await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
+      const view = await this.settingsView();
+      return {
+        ...view,
+        applies: "live",
+        acpInstallResult: {
+          backend,
+          action: outcome.action,
+          downloadUrl: outcome.downloadUrl
+        }
+      };
     });
-    await this.host?.setAgentBackends?.(resolveConfig(this.settings.get()));
-    const view = await this.settingsView();
-    return {
-      ...view,
-      applies: "live",
-      acpInstallResult: {
-        backend,
-        action: outcome.action,
-        downloadUrl: outcome.downloadUrl
-      }
-    };
   }
   async authorizeOwnedRole(serverUrl, sourceRole, targetRole) {
     if (!this.storageAvailable && this.startupFailure instanceof Error) {
@@ -129187,9 +129275,12 @@ var PluginControlRuntime = class {
     } catch {
     }
     if (this.settings === void 0) return;
-    const current = resolveConfig(this.settings.get());
-    if (options?.onlyIfChanged && (current.hostControl?.enabled ?? true) === enabled) return;
-    await this.settings.replace(editableConfig({ ...current, hostControl: { enabled } }));
+    await this.enqueueSettingsWrite(async () => {
+      if (this.settings === void 0) return;
+      const current = resolveConfig(this.settings.get());
+      if (options?.onlyIfChanged && (current.hostControl?.enabled ?? true) === enabled) return;
+      await this.settings.replace(editableConfig({ ...current, hostControl: { enabled } }));
+    });
   }
   modelShareBinding() {
     const binding = this.modelShare?.();
@@ -132292,6 +132383,7 @@ var HostServerConnection = class {
   reconnectRequested = false;
   resumeQueued = false;
   authRecoveryAttempted = false;
+  connectionGeneration = 0;
   rtcFactory;
   negotiatedCapabilities = ["transport.relay"];
   controlFrameLimits = {};
@@ -132322,6 +132414,7 @@ var HostServerConnection = class {
   }
   async stop() {
     this.stopped = true;
+    this.connectionGeneration += 1;
     this.reconnectRequested = false;
     this.retryWake?.();
     this.retryWake = void 0;
@@ -132365,9 +132458,11 @@ var HostServerConnection = class {
     return !this.online && !this.stopped && this.running !== void 0;
   }
   reconnect() {
+    this.connectionGeneration += 1;
     this.online = false;
     this.terminalError = void 0;
     this.stopped = false;
+    if (this.config.forceRelay) void this.reclaimWebRtcTransports();
     if (this.running === void 0) {
       this.start();
       return;
@@ -132424,15 +132519,38 @@ var HostServerConnection = class {
       }
     }
   }
+  isTunnelGenerationCurrent(tunnel, generation = this.connectionGeneration) {
+    return !this.stopped && generation === this.connectionGeneration && this.tunnels.get(tunnel.connectionId) === tunnel;
+  }
+  async reclaimWebRtcTransports() {
+    const closing = [];
+    for (const tunnel of this.tunnels.values()) {
+      const rtc = tunnel.rtc;
+      if (rtc !== void 0) {
+        tunnel.rtc = void 0;
+        closing.push(rtc.close().catch(() => void 0));
+      }
+      const draining = tunnel.drainingRtcs;
+      if (draining !== void 0 && draining.size > 0) {
+        const stale = [...draining];
+        draining.clear();
+        for (const rtcLeg of stale) closing.push(rtcLeg.close().catch(() => void 0));
+      }
+    }
+    if (closing.length > 0) await Promise.allSettled(closing);
+  }
   async connectOnce() {
+    const generation = ++this.connectionGeneration;
     const gatewayBaseUrl = await this.api.discoverHostGateway(this.identity) ?? this.api.baseUrl;
-    if (this.stopped) return;
+    if (this.stopped || generation !== this.connectionGeneration) return;
     if (this.gatewayBaseUrl !== void 0 && gatewayBaseUrl !== this.gatewayBaseUrl) await this.dropTunnels();
+    if (this.stopped || generation !== this.connectionGeneration) return;
     this.gatewayBaseUrl = gatewayBaseUrl;
     const credentials = await this.api.authenticate(this.identity);
-    if (this.stopped) return;
+    if (this.stopped || generation !== this.connectionGeneration) return;
     const offeredCapabilities = this.rtcFactoryProvider === void 0 || this.config.forceRelay ? [RELAY_RESUME_CAPABILITY, ATTENTION_SIGNAL_CAPABILITY, "transport.relay", "transport.relay.attach", ...this.hostCapabilities()] : [WEBRTC_RESUME_CAPABILITY, RELAY_RESUME_CAPABILITY, ATTENTION_SIGNAL_CAPABILITY, "transport.lan", "transport.p2p", "transport.turn", "transport.relay", "transport.relay.attach", ...this.hostCapabilities()];
     const recoveryTickets = [...this.tunnels.values()].flatMap((tunnel) => tunnel.lease?.recoveryTicket() ?? []).slice(0, 64);
+    if (this.stopped || generation !== this.connectionGeneration) return;
     let socket;
     try {
       socket = this.createWebSocket(websocketUrl2(gatewayBaseUrl));
@@ -132490,7 +132608,7 @@ var HostServerConnection = class {
           this.socket = void 0;
           this.forceCloseSocket = void 0;
         }
-        const preserve = this.config.reconnect.enabled && !this.stopped && !this.reconnectRequested && (error62 === void 0 ? retainOnClose : isRetryable(error62)) && !invalidControl && !TERMINAL_AUTH_ERRORS.has(this.terminalError ?? "") && [...this.tunnels.values()].some((tunnel) => tunnel.lease?.canDetach());
+        const preserve = this.config.reconnect.enabled && !this.stopped && !this.reconnectRequested && generation === this.connectionGeneration && (error62 === void 0 ? retainOnClose : isRetryable(error62)) && !invalidControl && !TERMINAL_AUTH_ERRORS.has(this.terminalError ?? "") && [...this.tunnels.values()].some((tunnel) => tunnel.lease?.canDetach());
         const cleanup = preserve ? Promise.all([...this.tunnels.values()].filter((tunnel) => !tunnel.lease?.canDetach()).map((tunnel) => this.dropTunnel(tunnel.connectionId))) : this.dropTunnels();
         const invalidate = reroute || !acknowledged && !this.stopped && error62 !== void 0 ? this.api.forgetHostGateway() : Promise.resolve();
         void Promise.allSettled([invalidate, cleanup]).finally(() => error62 === void 0 ? resolve13() : reject(error62));
@@ -132625,6 +132743,13 @@ var HostServerConnection = class {
       upgradeTimer.unref?.();
       socket.onopen = () => {
         if (settled || closing || this.socket !== socket) return;
+        if (generation !== this.connectionGeneration) {
+          try {
+            socket.close(1e3, "connection superseded");
+          } catch {
+          }
+          return;
+        }
         if (upgradeTimer !== void 0) {
           clearTimeout(upgradeTimer);
           upgradeTimer = void 0;
@@ -132642,7 +132767,7 @@ var HostServerConnection = class {
         });
       };
       socket.onmessage = (event2) => {
-        if (settled || closing || this.socket !== socket) return;
+        if (settled || closing || this.socket !== socket || generation !== this.connectionGeneration) return;
         try {
           const preview = decodeControl(event2.data, this.controlFrameLimits);
           if (preview.type === "error") {
@@ -132657,7 +132782,7 @@ var HostServerConnection = class {
         } catch {
         }
         messageQueue = messageQueue.then(async () => {
-          if (settled || this.socket !== socket) return;
+          if (settled || this.socket !== socket || generation !== this.connectionGeneration) return;
           const frame = decodeControl(event2.data, this.controlFrameLimits);
           this.lastActiveAt = Date.now();
           if (acknowledged) armLiveness();
@@ -132916,6 +133041,8 @@ var HostServerConnection = class {
     await this.completeHandshake(tunnel, payload);
   }
   async completeHandshake(tunnel, payload) {
+    const channelGeneration = this.connectionGeneration;
+    const forceRelayAtChannelCreation = this.config.forceRelay;
     tunnel.noise.readHandshake(fromBase64Url(payload.data));
     const reply = tunnel.noise.writeHandshake();
     if (!tunnel.noise.complete) throw new ControlConnectionError("SECURE_CHANNEL_FAILED", "Noise IK handshake did not complete.");
@@ -132950,17 +133077,21 @@ var HostServerConnection = class {
       currentMode: () => channel.mode,
       outboundCounter: () => channel.outboundCounter,
       loadRtcFactory: async () => {
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration || this.tunnels.get(tunnel.connectionId) !== tunnel) return void 0;
         if (this.rtcFactory === void 0 && this.rtcFactoryProvider !== void 0) {
           this.rtcFactory = await this.rtcFactoryProvider().catch(() => void 0);
         }
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration || this.tunnels.get(tunnel.connectionId) !== tunnel) return void 0;
         return this.rtcFactory;
       },
       fetchIceServers: async (id7) => {
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration || this.tunnels.get(tunnel.connectionId) !== tunnel) return [];
         const servers = await this.api.turnCredentials(id7, this.gatewayBaseUrl).catch(() => []);
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration || this.tunnels.get(tunnel.connectionId) !== tunnel) return [];
         return tunnel.preferredTransports.includes("turn") ? servers : stunOnlyIceServers(servers);
       },
       onReceiveSequencedCiphertext: (counter, ciphertext, source) => {
-        if (this.tunnels.get(tunnel.connectionId) !== tunnel || tunnel.channel !== channel) return;
+        if (this.config.forceRelay || this.tunnels.get(tunnel.connectionId) !== tunnel || tunnel.channel !== channel) return;
         try {
           channel.receive(counter, ciphertext, source);
         } catch {
@@ -132968,6 +133099,10 @@ var HostServerConnection = class {
         }
       },
       adoptRtc: async (rtc, upgradedMode, attemptId, adoptOptions) => {
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration || this.tunnels.get(tunnel.connectionId) !== tunnel) {
+          await rtc.close().catch(() => void 0);
+          throw new Error("WebRTC transport upgrade is no longer allowed.");
+        }
         const prevRtc = tunnel.rtc;
         const drainingRtc = prevRtc !== void 0 && prevRtc !== rtc ? prevRtc : void 0;
         const drainingDataSocket = drainingRtc === void 0 ? tunnel.dataSocket : void 0;
@@ -133020,6 +133155,11 @@ var HostServerConnection = class {
           },
           adoptOptions?.awaitPeerCloseBeforeDispose
         );
+        if (this.config.forceRelay || channelGeneration !== this.connectionGeneration || this.tunnels.get(tunnel.connectionId) !== tunnel) {
+          if (tunnel.rtc === rtc) tunnel.rtc = void 0;
+          await rtc.close().catch(() => void 0);
+          throw new Error("WebRTC transport upgrade was superseded.");
+        }
         return endCounter;
       },
       confirmPreviousLegDrain: (attemptId, clientPreviousLegEndCounter) => channel.confirmPreviousLegDrain(attemptId, clientPreviousLegEndCounter),
@@ -133028,6 +133168,10 @@ var HostServerConnection = class {
     }));
     tunnel.channel = channel;
     await this.connections.accept(channel);
+    if (channelGeneration !== this.connectionGeneration || this.tunnels.get(tunnel.connectionId) !== tunnel || this.config.forceRelay && !forceRelayAtChannelCreation && viaWebRtc) {
+      await channel.close("CONNECTION_FAILED").catch(() => void 0);
+      return;
+    }
     this.sendControl("secure.handshake", {
       connectionId: tunnel.connectionId,
       targetDeviceId: tunnel.peer.deviceId,
@@ -133112,14 +133256,19 @@ var HostServerConnection = class {
       this.logger.warn("webrtc offer ignored: forceRelay is enabled", { connectionId: shortId3(tunnel.connectionId) });
       return;
     }
+    const offerGeneration = this.connectionGeneration;
+    const offerContextValid = () => !this.stopped && !this.config.forceRelay && offerGeneration === this.connectionGeneration && this.tunnels.get(tunnel.connectionId) === tunnel && tunnel.transport === "negotiating" && tunnel.channel === void 0;
+    if (!offerContextValid()) return;
     tunnel.rtcOfferCount = (tunnel.rtcOfferCount ?? 0) + 1;
     if (this.rtcFactory === void 0 && this.rtcFactoryProvider !== void 0) {
       this.rtcFactory = await this.rtcFactoryProvider().catch(() => void 0);
+      if (!offerContextValid() || tunnel.rtc !== void 0) return;
     }
     if (this.rtcFactory === void 0) {
       this.logger.warn("webrtc offer ignored: no RTC backend available", { connectionId: shortId3(tunnel.connectionId) });
       return;
     }
+    if (!offerContextValid() || tunnel.rtc !== void 0) return;
     let iceServers = [];
     try {
       iceServers = await this.api.turnCredentials(tunnel.connectionId, this.gatewayBaseUrl);
@@ -133129,13 +133278,32 @@ var HostServerConnection = class {
         code: errorCode4(error62)
       });
     }
-    if (this.stopped || this.tunnels.get(tunnel.connectionId) !== tunnel || tunnel.rtc !== void 0 || tunnel.channel !== void 0 || tunnel.transport !== "negotiating") return;
+    if (!offerContextValid() || tunnel.rtc !== void 0) return;
     if (!tunnel.preferredTransports.includes("turn")) iceServers = stunOnlyIceServers(iceServers);
-    const rtc = new DshRtcDataChannelTransport({
+    let activeRtc;
+    const discardRtc = () => {
+      const current = activeRtc;
+      if (current === void 0) return;
+      if (tunnel.rtc === current) tunnel.rtc = void 0;
+      activeRtc = void 0;
+      void current.close().catch(() => void 0);
+    };
+    const rtcReady = () => activeRtc !== void 0 && tunnel.rtc === activeRtc && offerContextValid();
+    const candidateRtc = new DshRtcDataChannelTransport({
       role: "responder",
       factory: this.rtcFactory,
       iceServers,
-      onSignal: (signal) => this.sendRtcSignal(tunnel, signal),
+      onSignal: (signal) => {
+        if (!rtcReady()) {
+          discardRtc();
+          return;
+        }
+        if (!this.config.forceRelay && offerGeneration === this.connectionGeneration) {
+          this.sendRtcSignal(tunnel, signal);
+        } else {
+          discardRtc();
+        }
+      },
       negotiateTimeoutMs: this.webRtcNegotiateTimeoutMs,
       label: `host<-${tunnel.peer.deviceId}`,
       onDiagnostic: (event2) => {
@@ -133149,27 +133317,51 @@ var HostServerConnection = class {
         });
       }
     });
-    tunnel.rtc = rtc;
-    rtc.onMessage((data2) => tunnel.channel?.receive(void 0, data2));
-    rtc.onClose(() => {
-      void this.handleRtcFailed(tunnel, rtc, new RtcConnectError("RTC_CLOSED", "WebRTC data channel closed."));
+    activeRtc = candidateRtc;
+    if (!offerContextValid() || tunnel.rtc !== void 0) {
+      discardRtc();
+      return;
+    }
+    tunnel.rtc = candidateRtc;
+    candidateRtc.onMessage((data2) => tunnel.channel?.receive(void 0, data2));
+    candidateRtc.onClose(() => {
+      void this.handleRtcFailed(tunnel, candidateRtc, new RtcConnectError("RTC_CLOSED", "WebRTC data channel closed."));
     });
-    rtc.onError((error62) => {
-      void this.handleRtcFailed(tunnel, rtc, error62);
+    candidateRtc.onError((error62) => {
+      void this.handleRtcFailed(tunnel, candidateRtc, error62);
     });
-    void rtc.connect().then(() => {
-      this.handleRtcOpened(tunnel, rtc.selectedTransport() ?? "p2p");
+    void candidateRtc.connect().then(() => {
+      if (!rtcReady()) {
+        discardRtc();
+        return;
+      }
+      this.handleRtcOpened(tunnel, candidateRtc.selectedTransport() ?? "p2p");
     }).catch((error62) => {
-      void this.handleRtcFailed(tunnel, rtc, asError2(error62));
+      if (!rtcReady()) {
+        discardRtc();
+        return;
+      }
+      void this.handleRtcFailed(tunnel, candidateRtc, asError2(error62));
     });
-    rtc.handleSignal({ type: "offer", sdp: payload.sdp });
+    candidateRtc.handleSignal({ type: "offer", sdp: payload.sdp });
+    if (!rtcReady()) {
+      discardRtc();
+      return;
+    }
     const buffered = tunnel.pendingIce;
     if (buffered !== void 0) {
       tunnel.pendingIce = void 0;
-      for (const candidate of buffered) rtc.handleSignal({ type: "ice", candidate });
+      for (const candidate of buffered) {
+        if (!rtcReady()) {
+          discardRtc();
+          return;
+        }
+        candidateRtc.handleSignal({ type: "ice", candidate });
+      }
     }
   }
   handleSignalIce(payload) {
+    if (this.config.forceRelay) return;
     if (!this.canUseWebRtc()) {
       throw new ControlConnectionError("INVALID_MESSAGE", "Server forwarded WebRTC signaling without negotiating it.");
     }
@@ -133255,6 +133447,7 @@ var HostServerConnection = class {
     return this.negotiatedCapabilities.includes("transport.lan") || this.negotiatedCapabilities.includes("transport.p2p") || this.negotiatedCapabilities.includes("transport.turn");
   }
   sendRtcSignal(tunnel, signal) {
+    if (this.config.forceRelay) return;
     if (signal.type === "answer") {
       this.sendControl("signal.answer", {
         connectionId: tunnel.connectionId,
@@ -133271,6 +133464,12 @@ var HostServerConnection = class {
   }
   handleRtcOpened(tunnel, selected) {
     if (this.tunnels.get(tunnel.connectionId) !== tunnel || tunnel.rtc === void 0) return;
+    if (this.config.forceRelay && !this.stopped) {
+      const rtc = tunnel.rtc;
+      tunnel.rtc = void 0;
+      void Promise.resolve(rtc.close?.()).catch(() => void 0);
+      return;
+    }
     const wireSelected = selected === "lan" && !this.negotiatedCapabilities.includes("transport.lan") && this.negotiatedCapabilities.includes("transport.p2p") ? "p2p" : selected;
     const requiredCapability = wireSelected === "lan" ? "transport.lan" : wireSelected === "turn" ? "transport.turn" : "transport.p2p";
     if (!this.negotiatedCapabilities.includes(requiredCapability)) {
@@ -133574,7 +133773,16 @@ var HostServerConnection = class {
       tunnel.lease?.stop();
       tunnel.abortDataSocketOpen?.();
       tunnel.relayPacer?.close();
-      if (tunnel.rtc !== void 0) await tunnel.rtc.close();
+      try {
+        if (tunnel.rtc !== void 0) await tunnel.rtc.close();
+        for (const stale of tunnel.drainingRtcs ?? []) await stale.close().catch(() => void 0);
+        tunnel.drainingRtcs?.clear();
+      } catch (error62) {
+        this.logger.warn("remote connection RTC cleanup failed", {
+          connectionId: shortId3(tunnel.connectionId),
+          reason: diagnosticReason2(error62)
+        });
+      }
       const dataSocket = tunnel.dataSocket;
       tunnel.dataSocket = void 0;
       tunnel.dataReady = false;
@@ -137262,6 +137470,13 @@ var HostPluginRuntime = class {
     this.dataSavingPolicy.mode = mode2;
     this.config.dataSavingMode = mode2;
   }
+  setForceRelay(enabled) {
+    if (typeof enabled !== "boolean") throw new Error("Invalid forceRelay flag.");
+    const changed = this.config.forceRelay !== enabled;
+    this.config.forceRelay = enabled;
+    if (!changed || this.closed || this.serverConnection === void 0) return;
+    this.reconnectHost();
+  }
   setTerminalEnabled(enabled) {
     this.terminalEnabled = enabled;
   }
@@ -137647,7 +137862,7 @@ var HostPluginRuntime = class {
       this.connections,
       this.logger,
       void 0,
-      this.config.forceRelay ? void 0 : () => loadNodeRtcFactory({ routeTargets: this.config.serverUrl === void 0 ? [] : [this.config.serverUrl] }),
+      () => loadNodeRtcFactory({ routeTargets: this.config.serverUrl === void 0 ? [] : [this.config.serverUrl] }),
       () => this.hostCapabilities(),
       this.harnessVersion,
       () => this.attention.publishCurrentDigestIfActive()
@@ -139489,6 +139704,7 @@ async function activate(ctx, readConfig, entryId, requireRemoteEvents = false, p
       liveHostControlEnabled = current.hostControl?.enabled !== false;
       liveModelShareEnabled = current.modelShare.enabled;
       runtime?.setDataSavingMode(current.dataSavingMode ?? "go");
+      runtime?.setForceRelay(current.forceRelay ?? false);
       if (!liveModelShareEnabled || !liveHostControlEnabled) {
         revokeAllModelShare();
         return;
