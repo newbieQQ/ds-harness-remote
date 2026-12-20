@@ -1847,6 +1847,12 @@ If a code was sent, recover the original submission without changing it.`,
     terminalRemoteHint: "Allow trusted Remote devices to run an interactive shell as this Host user. On by default; independent of Agent approvals. Toggling saves and applies immediately.",
     terminalRemoteUnavailable: "Remote terminal is unavailable. Enable Remote terminal in the Host Remote settings; the switch applies immediately.",
     terminalSaved: "Remote terminal setting saved. Applies immediately.",
+    dataSaving: "Data saving",
+    dataSavingHint: "Reduce Host-to-Remote history payloads. Go keeps the latest turns, trims large tool payloads, and bounds plugin projections. Pro also hides historical reasoning; live replies stay unchanged.",
+    dataSavingOff: "Off",
+    dataSavingGo: "Go",
+    dataSavingPro: "Pro",
+    dataSavingSaved: "Data saving mode saved. Applies immediately.",
     sidebarEntry: "Sidebar entry",
     sidebarEntryHint: "Standard keeps the Remote button in the sidebar footer. Compact moves it to the account row: an icon locally, or the Host name and Exit when remote. Toggling applies immediately.",
     sidebarEntryStandard: "Standard",
@@ -2320,6 +2326,12 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     terminalRemoteHint: "\u5141\u8BB8\u53D7\u4FE1\u4EFB\u7684 Remote \u8BBE\u5907\u8FD0\u884C\u672C\u673A Shell\u3002",
     terminalRemoteUnavailable: "\u8FDC\u7A0B\u7EC8\u7AEF\u4E0D\u53EF\u7528\u3002\u8BF7\u5728 Host \u7684 Remote \u8BBE\u7F6E\u4E2D\u5F00\u542F\u300C\u8FDC\u7A0B\u7EC8\u7AEF\u300D\uFF0C\u5F00\u5173\u4F1A\u7ACB\u5373\u751F\u6548\u3002",
     terminalSaved: "\u8FDC\u7A0B\u7EC8\u7AEF\u8BBE\u7F6E\u5DF2\u4FDD\u5B58\uFF0C\u7ACB\u5373\u751F\u6548\u3002",
+    dataSaving: "\u7701\u6D41\u6A21\u5F0F",
+    dataSavingHint: "\u51CF\u5C11\u4E3B\u673A\u53D1\u5F80\u8FDC\u7AEF\u7684\u4F1A\u8BDD\u5386\u53F2\u6570\u636E\u3002Go \u4FDD\u7559\u6700\u8FD1\u8F6E\u6B21\u3001\u538B\u7F29\u5927\u5757\u5DE5\u5177\u8F7D\u8377\u5E76\u9650\u5236\u63D2\u4EF6\u6295\u5F71\uFF1BPro \u989D\u5916\u9690\u85CF\u5386\u53F2\u601D\u8003\u8FC7\u7A0B\uFF0C\u5B9E\u65F6\u56DE\u590D\u4FDD\u6301\u4E0D\u53D8\u3002",
+    dataSavingOff: "\u5173\u95ED",
+    dataSavingGo: "Go \u7701\u6D41",
+    dataSavingPro: "Pro \u6DF1\u5EA6\u7701\u6D41",
+    dataSavingSaved: "\u7701\u6D41\u6A21\u5F0F\u5DF2\u4FDD\u5B58\uFF0C\u7ACB\u5373\u751F\u6548\u3002",
     sidebarEntry: "\u4FA7\u680F\u5165\u53E3\u6837\u5F0F",
     sidebarEntryHint: "\u6807\u51C6\uFF1A\u6309\u94AE\u4F4D\u4E8E\u4FA7\u680F\u5E95\u90E8\uFF1B\u7B80\u6D01\uFF1A\u6309\u94AE\u6536\u8FDB\u8D26\u53F7\u884C\u3002",
     sidebarEntryStandard: "\u6807\u51C6",
@@ -2793,6 +2805,12 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     terminalRemoteHint: "\u0420\u0430\u0437\u0440\u0435\u0448\u0430\u0435\u0442 \u0434\u043E\u0432\u0435\u0440\u0435\u043D\u043D\u044B\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0430\u043C Remote \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0442\u044C \u0438\u043D\u0442\u0435\u0440\u0430\u043A\u0442\u0438\u0432\u043D\u0443\u044E \u043E\u0431\u043E\u043B\u043E\u0447\u043A\u0443 \u043E\u0442 \u0438\u043C\u0435\u043D\u0438 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0445\u043E\u0441\u0442\u0430. \u0412\u043A\u043B\u044E\u0447\u0435\u043D\u043E \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E; \u043D\u0435 \u0437\u0430\u0432\u0438\u0441\u0438\u0442 \u043E\u0442 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0439 \u0430\u0433\u0435\u043D\u0442\u0430. \u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0435\u0442\u0441\u044F \u0438 \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443.",
     terminalRemoteUnavailable: "\u0423\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0439 \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \xAB\u0423\u0434\u0430\u043B\u0451\u043D\u043D\u044B\u0439 \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\xBB \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 Remote \u043D\u0430 \u0445\u043E\u0441\u0442\u0435; \u043F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0430\u0442\u0435\u043B\u044C \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443.",
     terminalSaved: "\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u043E\u0433\u043E \u0442\u0435\u0440\u043C\u0438\u043D\u0430\u043B\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0430 \u0438 \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u0430.",
+    dataSaving: "\u042D\u043A\u043E\u043D\u043E\u043C\u0438\u044F \u0442\u0440\u0430\u0444\u0438\u043A\u0430",
+    dataSavingHint: "\u0423\u043C\u0435\u043D\u044C\u0448\u0430\u0435\u0442 \u043E\u0431\u044A\u0451\u043C \u0438\u0441\u0442\u043E\u0440\u0438\u0438, \u043F\u0435\u0440\u0435\u0434\u0430\u0432\u0430\u0435\u043C\u043E\u0439 \u0441 \u0445\u043E\u0441\u0442\u0430. \u0420\u0435\u0436\u0438\u043C Go \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0435 \u0445\u043E\u0434\u044B, \u0441\u0436\u0438\u043C\u0430\u0435\u0442 \u0431\u043E\u043B\u044C\u0448\u0438\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0438\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u043E\u0432 \u0438 \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0438\u0432\u0430\u0435\u0442 \u043F\u0440\u043E\u0435\u043A\u0446\u0438\u0438 \u043F\u043B\u0430\u0433\u0438\u043D\u043E\u0432. \u0420\u0435\u0436\u0438\u043C Pro \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u043E \u0441\u043A\u0440\u044B\u0432\u0430\u0435\u0442 \u0440\u0430\u0441\u0441\u0443\u0436\u0434\u0435\u043D\u0438\u044F \u0432 \u0438\u0441\u0442\u043E\u0440\u0438\u0438; \u043E\u0442\u0432\u0435\u0442\u044B \u0432 \u0440\u0435\u0430\u043B\u044C\u043D\u043E\u043C \u0432\u0440\u0435\u043C\u0435\u043D\u0438 \u043D\u0435 \u043C\u0435\u043D\u044F\u044E\u0442\u0441\u044F.",
+    dataSavingOff: "\u0412\u044B\u043A\u043B.",
+    dataSavingGo: "Go",
+    dataSavingPro: "Pro",
+    dataSavingSaved: "\u0420\u0435\u0436\u0438\u043C \u044D\u043A\u043E\u043D\u043E\u043C\u0438\u0438 \u0442\u0440\u0430\u0444\u0438\u043A\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D \u0438 \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443.",
     sidebarEntry: "\u041A\u043D\u043E\u043F\u043A\u0430 \u043D\u0430 \u0431\u043E\u043A\u043E\u0432\u043E\u0439 \u043F\u0430\u043D\u0435\u043B\u0438",
     sidebarEntryHint: "\xAB\u0421\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u0439\xBB \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442 \u043A\u043D\u043E\u043F\u043A\u0443 Remote \u0432\u043D\u0438\u0437\u0443 \u0431\u043E\u043A\u043E\u0432\u043E\u0439 \u043F\u0430\u043D\u0435\u043B\u0438. \xAB\u041A\u043E\u043C\u043F\u0430\u043A\u0442\u043D\u044B\u0439\xBB \u043F\u0435\u0440\u0435\u043D\u043E\u0441\u0438\u0442 \u0435\u0451 \u0432 \u0441\u0442\u0440\u043E\u043A\u0443 \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430: \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u043E \u2014 \u0437\u043D\u0430\u0447\u043E\u043A, \u043F\u0440\u0438 \u0443\u0434\u0430\u043B\u0451\u043D\u043D\u043E\u043C \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0438 \u2014 \u0438\u043C\u044F \u0445\u043E\u0441\u0442\u0430 \u0438 \xAB\u0412\u044B\u0439\u0442\u0438\xBB. \u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u043F\u0440\u0438\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F \u0441\u0440\u0430\u0437\u0443.",
     sidebarEntryStandard: "\u0421\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u044B\u0439",
@@ -3266,6 +3284,12 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     terminalRemoteHint: "\u0414\u043E\u0437\u0432\u043E\u043B\u0438\u0442\u0438 \u0434\u043E\u0432\u0456\u0440\u0435\u043D\u0438\u043C \u043F\u0440\u0438\u0441\u0442\u0440\u043E\u044F\u043C Remote \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u0442\u0438 \u0456\u043D\u0442\u0435\u0440\u0430\u043A\u0442\u0438\u0432\u043D\u0443 \u043E\u0431\u043E\u043B\u043E\u043D\u043A\u0443 \u0432\u0456\u0434 \u0456\u043C\u0435\u043D\u0456 \u043A\u043E\u0440\u0438\u0441\u0442\u0443\u0432\u0430\u0447\u0430 \u0446\u044C\u043E\u0433\u043E \u0445\u043E\u0441\u0442\u0430. \u0422\u0438\u043F\u043E\u0432\u043E \u0443\u0432\u0456\u043C\u043A\u043D\u0435\u043D\u043E; \u043D\u0435 \u0437\u0430\u043B\u0435\u0436\u0438\u0442\u044C \u0432\u0456\u0434 \u043F\u0456\u0434\u0442\u0432\u0435\u0440\u0434\u0436\u0435\u043D\u044C \u0434\u043B\u044F \u0430\u0433\u0435\u043D\u0442\u0430. \u041F\u0435\u0440\u0435\u043C\u0438\u043A\u0430\u043D\u043D\u044F \u0437\u0431\u0435\u0440\u0456\u0433\u0430\u0454\u0442\u044C\u0441\u044F \u0439 \u0434\u0456\u0454 \u043E\u0434\u0440\u0430\u0437\u0443.",
     terminalRemoteUnavailable: "\u0412\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u0438\u0439 \u0442\u0435\u0440\u043C\u0456\u043D\u0430\u043B \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0438\u0439. \u0423\u0432\u0456\u043C\u043A\u043D\u0456\u0442\u044C \xAB\u0412\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u0438\u0439 \u0442\u0435\u0440\u043C\u0456\u043D\u0430\u043B\xBB \u0443 \u043D\u0430\u043B\u0430\u0448\u0442\u0443\u0432\u0430\u043D\u043D\u044F\u0445 Remote \u043D\u0430 \u0445\u043E\u0441\u0442\u0456; \u043F\u0435\u0440\u0435\u043C\u0438\u043A\u0430\u0447 \u0434\u0456\u0454 \u043E\u0434\u0440\u0430\u0437\u0443.",
     terminalSaved: "\u041D\u0430\u043B\u0430\u0448\u0442\u0443\u0432\u0430\u043D\u043D\u044F \u0432\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u043E\u0433\u043E \u0442\u0435\u0440\u043C\u0456\u043D\u0430\u043B\u0430 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E. \u0414\u0456\u0454 \u043E\u0434\u0440\u0430\u0437\u0443.",
+    dataSaving: "\u0415\u043A\u043E\u043D\u043E\u043C\u0456\u044F \u0442\u0440\u0430\u0444\u0456\u043A\u0443",
+    dataSavingHint: "\u0417\u043C\u0435\u043D\u0448\u0443\u0454 \u043E\u0431\u0441\u044F\u0433 \u0456\u0441\u0442\u043E\u0440\u0456\u0457, \u0449\u043E \u043F\u0435\u0440\u0435\u0434\u0430\u0454\u0442\u044C\u0441\u044F \u0437 \u0445\u043E\u0441\u0442\u0430. \u0420\u0435\u0436\u0438\u043C Go \u0437\u0430\u043B\u0438\u0448\u0430\u0454 \u043E\u0441\u0442\u0430\u043D\u043D\u0456 \u0445\u043E\u0434\u0438, \u0441\u0442\u0438\u0441\u043A\u0430\u0454 \u0432\u0435\u043B\u0438\u043A\u0456 \u0434\u0430\u043D\u0456 \u0456\u043D\u0441\u0442\u0440\u0443\u043C\u0435\u043D\u0442\u0456\u0432 \u0456 \u043E\u0431\u043C\u0435\u0436\u0443\u0454 \u043F\u0440\u043E\u0454\u043A\u0446\u0456\u0457 \u043F\u043B\u0430\u0433\u0456\u043D\u0456\u0432. \u0420\u0435\u0436\u0438\u043C Pro \u0434\u043E\u0434\u0430\u0442\u043A\u043E\u0432\u043E \u043F\u0440\u0438\u0445\u043E\u0432\u0443\u0454 \u043C\u0456\u0440\u043A\u0443\u0432\u0430\u043D\u043D\u044F \u0432 \u0456\u0441\u0442\u043E\u0440\u0456\u0457; \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0456 \u0432 \u0440\u0435\u0430\u043B\u044C\u043D\u043E\u043C\u0443 \u0447\u0430\u0441\u0456 \u043D\u0435 \u0437\u043C\u0456\u043D\u044E\u044E\u0442\u044C\u0441\u044F.",
+    dataSavingOff: "\u0412\u0438\u043C\u043A.",
+    dataSavingGo: "Go",
+    dataSavingPro: "Pro",
+    dataSavingSaved: "\u0420\u0435\u0436\u0438\u043C \u0435\u043A\u043E\u043D\u043E\u043C\u0456\u0457 \u0442\u0440\u0430\u0444\u0456\u043A\u0443 \u0437\u0431\u0435\u0440\u0435\u0436\u0435\u043D\u043E \u0439 \u0437\u0430\u0441\u0442\u043E\u0441\u043E\u0432\u0430\u043D\u043E \u043E\u0434\u0440\u0430\u0437\u0443.",
     sidebarEntry: "\u041A\u043D\u043E\u043F\u043A\u0430 \u043D\u0430 \u0431\u0456\u0447\u043D\u0456\u0439 \u043F\u0430\u043D\u0435\u043B\u0456",
     sidebarEntryHint: "\xAB\u0421\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u0438\u0439\xBB \u0437\u0430\u043B\u0438\u0448\u0430\u0454 \u043A\u043D\u043E\u043F\u043A\u0443 Remote \u0432\u043D\u0438\u0437\u0443 \u0431\u0456\u0447\u043D\u043E\u0457 \u043F\u0430\u043D\u0435\u043B\u0456. \xAB\u041A\u043E\u043C\u043F\u0430\u043A\u0442\u043D\u0438\u0439\xBB \u043F\u0435\u0440\u0435\u043D\u043E\u0441\u0438\u0442\u044C \u0457\u0457 \u0432 \u0440\u044F\u0434\u043E\u043A \u043E\u0431\u043B\u0456\u043A\u043E\u0432\u043E\u0433\u043E \u0437\u0430\u043F\u0438\u0441\u0443: \u043B\u043E\u043A\u0430\u043B\u044C\u043D\u043E \u2014 \u0437\u043D\u0430\u0447\u043E\u043A, \u0432\u0456\u0434\u0434\u0430\u043B\u0435\u043D\u043E \u2014 \u0456\u043C\u02BC\u044F \u0445\u043E\u0441\u0442\u0430 \u0439 \xAB\u0412\u0438\u0439\u0442\u0438\xBB. \u041F\u0435\u0440\u0435\u043C\u0438\u043A\u0430\u043D\u043D\u044F \u0434\u0456\u0454 \u043E\u0434\u0440\u0430\u0437\u0443.",
     sidebarEntryStandard: "\u0421\u0442\u0430\u043D\u0434\u0430\u0440\u0442\u043D\u0438\u0439",
@@ -5098,6 +5122,68 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     };
   }
 
+  // packages/plugin/src/client/data-saving-switch.ts
+  init_page_globals();
+  var MODES = ["off", "go", "pro"];
+  function modeLabel(mode, t) {
+    return t(mode === "off" ? "dataSavingOff" : mode === "go" ? "dataSavingGo" : "dataSavingPro");
+  }
+  function createDataSavingSwitch(React) {
+    return function(props) {
+      let { control, t, disabled = !1 } = props, [mode, setMode] = React.useState("go"), [busy, setBusy] = React.useState(!1), [notice, setNotice] = React.useState(void 0), [error, setError] = React.useState(void 0);
+      React.useEffect(() => {
+        let active = !0;
+        return control("settings.get").then((view) => {
+          if (!active) return;
+          let current = view.config.dataSavingMode;
+          setMode(current === "off" || current === "pro" ? current : "go");
+        }).catch(() => {
+        }), () => {
+          active = !1;
+        };
+      }, [control]);
+      let select = async (next) => {
+        if (!(busy || disabled || next === mode)) {
+          setBusy(!0), setNotice(void 0), setError(void 0);
+          try {
+            let view = await control("settings.dataSaving.set", { mode: next }), saved = view.config.dataSavingMode;
+            setMode(saved === "off" || saved === "pro" ? saved : next), setNotice(t("dataSavingSaved")), props.onChanged?.(view);
+          } catch (reason) {
+            setError(messageOf(reason, t));
+          } finally {
+            setBusy(!1);
+          }
+        }
+      };
+      return React.createElement(
+        "div",
+        { className: "dshRemoteAuthorizationSetting dshRemoteDataSaving" },
+        React.createElement(
+          "div",
+          null,
+          React.createElement("strong", null, t("dataSaving")),
+          React.createElement("p", null, t("dataSavingHint"))
+        ),
+        React.createElement("div", {
+          className: "dshRemoteDataSavingChoices",
+          role: "group",
+          "aria-label": t("dataSaving")
+        }, ...MODES.map((value) => React.createElement("button", {
+          key: value,
+          type: "button",
+          "aria-pressed": mode === value,
+          disabled: busy || disabled,
+          className: mode === value ? "dshRemoteDataSavingChoice isActive" : "dshRemoteDataSavingChoice",
+          onClick: () => {
+            select(value);
+          }
+        }, modeLabel(value, t)))),
+        notice === void 0 ? null : React.createElement("p", { className: "dshRemoteNotice", role: "status" }, notice),
+        error === void 0 ? null : React.createElement("p", { className: "dshRemoteError", role: "alert" }, error)
+      );
+    };
+  }
+
   // packages/plugin/src/client/settings.ts
   var import_qrcode2 = __toESM(require_browser(), 1);
 
@@ -5125,7 +5211,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
     copilot: { name: "Copilot", implementation: "GitHub Copilot CLI (copilot --acp)" }
   }, BUILTIN_ACP_SCAN_ONLY = /* @__PURE__ */ new Set(["cursor", "antigravity", "hermes"]);
   function createRemotePluginOptions(React, portal) {
-    let ServerNotice = createServerNotice(React), HostPairingPanel = createHostPairingPanel(React), ModelSharingSection = createModelSharingSection(React, portal);
+    let ServerNotice = createServerNotice(React), HostPairingPanel = createHostPairingPanel(React), ModelSharingSection = createModelSharingSection(React, portal), DataSavingSwitch = createDataSavingSwitch(React);
     function RemotePluginOptions(props) {
       let { t } = props, subscribeStatus = typeof props.statusFeed?.subscribe == "function" ? props.statusFeed.subscribe : () => () => {
       }, getStatusSnapshot = typeof props.statusFeed?.getSnapshot == "function" ? props.statusFeed.getSnapshot : () => {
@@ -6306,6 +6392,12 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
             ),
             startupErrorBanner,
             developmentSetting,
+            React.createElement(DataSavingSwitch, {
+              control: props.control,
+              t,
+              disabled: busy || !writable,
+              onChanged: (view) => applyView(view)
+            }),
             sidebarEntrySetting,
             taskNotificationSetting,
             acpSetting,
@@ -6387,6 +6479,12 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
               )
             ),
             developmentSetting,
+            React.createElement(DataSavingSwitch, {
+              control: props.control,
+              t,
+              disabled: busy || !writable,
+              onChanged: (view) => applyView(view)
+            }),
             sidebarEntrySetting,
             taskNotificationSetting,
             acpSetting,
@@ -7192,7 +7290,7 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
   // packages/plugin/src/client/workspaces.ts
   var hostedServerUrl = "https://dsh.r2049.cn";
   function createRemoteWorkspaceAction(React, portal) {
-    let ServerNotice = createServerNotice(React), HostPairingPanel = createHostPairingPanel(React), RemoteProgressView = createRemoteProgressView(React);
+    let ServerNotice = createServerNotice(React), HostPairingPanel = createHostPairingPanel(React), RemoteProgressView = createRemoteProgressView(React), DataSavingSwitch = createDataSavingSwitch(React);
     function useFooterLane(wide) {
       let [form, setForm] = React.useState(wide ? "label" : "icon"), [node, setNode] = React.useState(null);
       return React.useEffect(() => {
@@ -7828,6 +7926,11 @@ DSH Go \u626B\u7801\u6682\u4E0D\u652F\u6301\u591A\u53F0\u8BBE\u5907\u63A7\u5236\
               disabled: busy,
               onClick: () => void openLocalWorkspaces()
             }, t("openLocalWorkspaces")) : null,
+            React.createElement(DataSavingSwitch, {
+              control: props.control,
+              t,
+              disabled: busy
+            }),
             React.createElement(
               React.Fragment,
               null,

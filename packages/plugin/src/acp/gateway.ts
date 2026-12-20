@@ -24,6 +24,7 @@ import { DetachedApprovalBudget } from '../detached-approval-budget.js'
 import { raceTurnStarting, type TurnDiffLifecycleObserver } from '../workspace-turn-diff.js'
 import type { PeerConnectionContext } from '../connection-controller.js'
 import type { LogLevel, SafeLogger } from '../logging.js'
+import type { DataSavingPolicy } from '../data-saving.js'
 import { RpcError } from '../safe-error.js'
 import { assertAllowedWorkspacePath } from '../workspace-path-guard.js'
 import { readSessionUpstreamFailure } from '../session-upstream-failure.js'
@@ -246,6 +247,7 @@ export class AcpRemoteGateway {
     private readonly detachedApprovalBudget: DetachedApprovalBudget = new DetachedApprovalBudget(),
     private readonly turnDiff?: TurnDiffLifecycleObserver,
     private readonly probeCache?: BackendProbeCache,
+    private readonly dataSavingPolicy?: DataSavingPolicy,
   ) {
     this.detachedApprovalGraceMs = clampDetachedApprovalGraceSec(detachedApprovalGraceSec) * 1_000
     this.customCreateAcp = createAcp !== undefined
@@ -420,7 +422,7 @@ export class AcpRemoteGateway {
   }
 
   createPeer(context: PeerConnectionContext, publish: PublishAcpFrame): AcpPeerBridge | undefined {
-    const bridge = new AcpPeerBridge(this, context, publish, this.logger)
+    const bridge = new AcpPeerBridge(this, context, publish, this.logger, this.dataSavingPolicy)
     this.peers.set(context.connectionId, bridge)
     const workspaceBridge = new WorkspaceBridge(async rawId => {
       const parsed = parsePublicSessionId(rawId)

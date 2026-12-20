@@ -226,6 +226,7 @@ interface PluginSettings {
   remoteTools?: { enabled?: boolean }
   notifications?: { enabled?: boolean }
   forceRelay?: boolean
+  dataSavingMode?: 'off' | 'go' | 'pro'
   logLevel?: 'debug' | 'info' | 'warn' | 'error'
   reconnect?: boolean | {
     enabled?: boolean

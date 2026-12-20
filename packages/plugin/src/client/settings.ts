@@ -5,6 +5,7 @@ import { createServerNotice } from './server-notice.js'
 // the settings section lives in its own module.
 // Add the dedicated model-sharing settings section.
 import { createModelSharingSection } from './model-sharing.js'
+import { createDataSavingSwitch } from './data-saving-switch.js'
 import QRCode from 'qrcode'
 import type { LocalizedMessage, Translate } from '../client-locale.js'
 import type { OAuthProviderInfo } from '../server-api.js'
@@ -73,6 +74,7 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
   // section component, built once per options factory.
   // 独立配置区块，沿用 ACP 卡片的视觉样式。
   const ModelSharingSection = createModelSharingSection(React, portal)
+  const DataSavingSwitch = createDataSavingSwitch(React)
   function RemotePluginOptions(props: {
     control: <T>(endpoint: string, payload?: unknown) => Promise<T>
     statusFeed: StatusFeed<RemoteStatus>
@@ -1448,6 +1450,12 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
                   React.createElement('code', null, hostDeviceId || '—'))),
               startupErrorBanner,
               developmentSetting,
+              React.createElement(DataSavingSwitch, {
+                control: props.control,
+                t,
+                disabled: busy || !writable,
+                onChanged: (view: PluginSettingsView) => applyView(view),
+              }),
               sidebarEntrySetting,
               taskNotificationSetting,
               acpSetting,
@@ -1510,6 +1518,12 @@ export function createRemotePluginOptions(React: ClientReact, portal?: PortalRen
                   React.createElement('span', null, t('deviceId')),
                   React.createElement('code', null, hostDeviceId || '—'))),
               developmentSetting,
+              React.createElement(DataSavingSwitch, {
+                control: props.control,
+                t,
+                disabled: busy || !writable,
+                onChanged: (view: PluginSettingsView) => applyView(view),
+              }),
               sidebarEntrySetting,
               taskNotificationSetting,
               acpSetting,

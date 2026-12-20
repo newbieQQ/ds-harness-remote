@@ -42,6 +42,7 @@ import {
 import { HostServerConnection } from './server-connection.js'
 import { ServerCredentialStore, type AuthorizationReset } from './server-credentials.js'
 import type { MessageFileAttachment } from './message-file-attachment.js'
+import { createDataSavingPolicy, isDataSavingMode, type DataSavingMode, type DataSavingPolicy } from './data-saving.js'
 import { dispatchCommandForHost, HarnessRemoteBridge, type ScheduleCreateService } from './harness-remote-bridge.js'
 import { HostSessionListCache, readArchivedSessionIdsSafe, type ReadArchivedSessionIds } from './session-list-cache.js'
 import { readCompactionConfirmation, RemoteCompactionOperations } from './remote-compaction-operations.js'
@@ -120,6 +121,7 @@ export class HostPluginRuntime {
   private localCodexPublish: PublishCodexFrame = async () => undefined
   private localAcpPeer?: AcpPeerBridge
   private localAcpPublish: PublishAcpFrame = async () => undefined
+  private readonly dataSavingPolicy: DataSavingPolicy
   private warnedMissingHostApi = false
 
   constructor(
@@ -143,6 +145,7 @@ export class HostPluginRuntime {
     private readonly modelShareFactory?: (deviceId: string, localHostId?: string) => ModelShareHost | undefined,
     readArchivedSessionIds?: ReadArchivedSessionIds,
   ) {
+    this.dataSavingPolicy = createDataSavingPolicy(config.dataSavingMode ?? 'go')
     this.terminalEnabled = config.terminal.enabled
     this.loopbackPorts = [...config.loopback.ports]
     for (const port of this.loopbackPorts) this.webServicePolicies.set(port, new AbortController())
@@ -186,6 +189,7 @@ export class HostPluginRuntime {
       this.detachedApprovalBudget,
       this.turnDiff,
       this.probeCache,
+      this.dataSavingPolicy,
     )
     this.acp = new AcpRemoteGateway(
       config.acp ?? { enabled: false, backends: [] },
@@ -200,6 +204,7 @@ export class HostPluginRuntime {
       this.detachedApprovalBudget,
       this.turnDiff,
       this.probeCache,
+      this.dataSavingPolicy,
     )
     // Each operation runs on its own owner Peer minted from the Host gateway,
     // so its lifetime is independent of the client connection that submitted it.
@@ -273,6 +278,7 @@ export class HostPluginRuntime {
             this.turnDiff,
             { mode: context.transportMode, member: context.memberRelayUpload },
             this.readArchivedSessionIds,
+            this.dataSavingPolicy,
           )
         : undefined
       const codex = this.codex.createPeer(
@@ -362,6 +368,12 @@ export class HostPluginRuntime {
     if (config.serverUrl !== undefined) {
       this.serverApi = new HostServerApi(config.serverUrl, new ServerCredentialStore(identities.directory), fetch, 'host', config.httpServerAllowlist)
     }
+  }
+
+  setDataSavingMode(mode: DataSavingMode): void {
+    if (!isDataSavingMode(mode)) throw new Error('Invalid data saving mode.')
+    this.dataSavingPolicy.mode = mode
+    this.config.dataSavingMode = mode
   }
 
   setTerminalEnabled(enabled: boolean): void {

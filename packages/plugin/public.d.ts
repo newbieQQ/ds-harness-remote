@@ -8,6 +8,7 @@ export interface Config {
   terminal?: { enabled?: boolean }
   loopback?: { ports?: number[] }
   forceRelay?: boolean
+  dataSavingMode?: 'off' | 'go' | 'pro'
   logLevel?: 'debug' | 'info' | 'warn' | 'error'
   reconnect?: boolean | {
     initialDelayMs?: number

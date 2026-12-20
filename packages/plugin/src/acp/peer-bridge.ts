@@ -1,5 +1,14 @@
 import { imageFrameParts } from '../image-frame.js'
 import { compactHistory } from '../compact-history.js'
+import {
+  applyDataSavingHistory,
+  applyDataSavingProjections,
+  createDataSavingPolicy,
+  dataSavingRequestIsInitial,
+  isDataSavingMode,
+  type DataSavingMode,
+  type DataSavingPolicy,
+} from '../data-saving.js'
 import { acpToolStreamSchema } from './method-policy.js'
 import type {
   AgentAcpFrameData,
@@ -59,6 +68,7 @@ export class AcpPeerBridge {
     maxBytes: MAX_AGENT_ACP_TRANSFER_BYTES,
     maxActiveTransfers: MAX_ACTIVE_TRANSFERS,
   })
+  private readonly dataSavingPolicy: DataSavingPolicy
   private readonly historyCommits = new Map<string, AbortController>()
   private closed = false
 
@@ -67,7 +77,16 @@ export class AcpPeerBridge {
     private readonly context: PeerConnectionContext,
     private readonly publish: PublishAcpFrame,
     private readonly logger?: SafeLogger,
-  ) {}
+    dataSavingPolicy?: DataSavingPolicy,
+  ) {
+    this.dataSavingPolicy = dataSavingPolicy ?? createDataSavingPolicy('off')
+  }
+
+  get dataSavingMode(): DataSavingMode { return this.dataSavingPolicy.mode }
+
+  set dataSavingMode(mode: DataSavingMode) {
+    if (isDataSavingMode(mode)) this.dataSavingPolicy.mode = mode
+  }
 
   async call(input: unknown): Promise<unknown> {
     return this.callDomain(input, true)
@@ -83,10 +102,18 @@ export class AcpPeerBridge {
 
   private async callDomain(input: unknown, logFailure: boolean, signal?: AbortSignal): Promise<unknown> {
     this.requireOpen()
+    const dataSavingMode = this.dataSavingPolicy.mode
+    const compactHistoryEnabled = this.compactHistoryEnabled
+    const method = safeMethod(input)
     try {
-      const result = await this.domain.call(this.context.connectionId, input, signal)
+      let result = await this.domain.call(this.context.connectionId, input, signal)
       signal?.throwIfAborted()
-      return this.compactHistoryEnabled && safeMethod(input) === 'dsh/sessionHistory' ? compactHistory(result) : result
+      if (compactHistoryEnabled && method === 'dsh/sessionHistory') result = compactHistory(result)
+      if (dataSavingMode !== 'off' && method === 'dsh/sessionHistory') {
+        result = applyDataSavingHistory(result, dataSavingMode, { initial: dataSavingRequestIsInitial(input) })
+        result = applyDataSavingProjections(result, dataSavingMode)
+      }
+      return result
     } catch (error) {
       if (logFailure) {
         this.logger?.warn('Cursor call failed', {

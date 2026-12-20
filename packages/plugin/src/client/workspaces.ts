@@ -3,6 +3,7 @@ import { isNonRetryableControlError } from './control-result.js'
 import { mountAccountEntry } from './account-entry.js'
 import { watchFooterLane, type FooterForm } from './footer-lane.js'
 import { createHostPairingPanel } from './pairing.js'
+import { createDataSavingSwitch } from './data-saving-switch.js'
 import { createServerNotice } from './server-notice.js'
 import { renderBodyPortal } from './portal.js'
 import QRCode from 'qrcode'
@@ -40,6 +41,7 @@ export function createRemoteWorkspaceAction(React: ClientReact, portal?: PortalR
   const ServerNotice = createServerNotice(React)
   const HostPairingPanel = createHostPairingPanel(React)
   const RemoteProgressView = createRemoteProgressView(React)
+  const DataSavingSwitch = createDataSavingSwitch(React)
 
   /**
    * The footer row is shared with every other `sidebar.footer.action` occupant,
@@ -1490,6 +1492,11 @@ export function createRemoteWorkspaceAction(React: ClientReact, portal?: PortalR
             disabled: busy,
             onClick: () => void openLocalWorkspaces(),
           }, t('openLocalWorkspaces')) : null,
+          React.createElement(DataSavingSwitch, {
+            control: props.control,
+            t,
+            disabled: busy,
+          }),
           React.createElement(React.Fragment, null,
             needsAuthorization === undefined && busy
               ? React.createElement('p', null, t('checkingConnection')) : null,

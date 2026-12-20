@@ -137,6 +137,10 @@ function filterSessionProjections(session: unknown): unknown {
       changed = true
       continue
     }
+    if (key.startsWith('intelligent-ui.')) {
+      filteredValues[key] = value
+      continue
+    }
     const isWhitelisted = SESSION_PROJECTION_WHITELIST.has(key)
     const limitBytes = isWhitelisted ? MAX_WHITELIST_PROJECTION_BYTES : MAX_UNKNOWN_PROJECTION_BYTES
     try {

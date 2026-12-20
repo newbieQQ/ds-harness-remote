@@ -25,6 +25,7 @@ import { registerControlRoute, type HostWebServerLike } from './control-route.js
 import { ControlStatusStream } from './control-stream.js'
 import type { PluginUpdateSnapshot } from './update-check.js'
 import type { PluginSelfUpdateResult } from './plugin-self-update.js'
+import { isDataSavingMode, type DataSavingMode } from './data-saving.js'
 import { codexBinaryCandidates, codexBinaryCandidatesAsync } from './codex/domain.js'
 import { cursorBinaryCandidates } from './acp/gateway.js'
 import { isValidAcpBackendId } from './acp/method-policy.js'
@@ -121,6 +122,7 @@ export interface PluginSettingsBinding {
 
 /** Loopback-only control plane shared by Local/Remote switching and plugin setup. */
 export class PluginControlRuntime {
+  private dataSavingQueue: Promise<void> = Promise.resolve()
   private logoutFlight?: Promise<PluginSettingsView>
   private serverSwitchFlight?: Promise<PluginSettingsView>
   private startupFailure?: unknown
@@ -238,6 +240,7 @@ export class PluginControlRuntime {
         }
         return ok(view)
       }
+      if (endpoint === 'settings.dataSaving.set') return ok(await this.setDataSaving(payload))
       if (endpoint === 'settings.development.set') return ok(await this.setDevelopment(payload))
       if (endpoint === 'settings.appearance.set') return ok(await this.setAppearance(payload))
       if (endpoint === 'settings.notifications.set') return ok(await this.setNotifications(payload))
@@ -642,6 +645,30 @@ export class PluginControlRuntime {
     }
     const snapshot = await this.logStore.clear()
     return { logLevel, ...snapshot }
+  }
+
+  private setDataSaving(payload: unknown): Promise<PluginSettingsView> {
+    if (this.settings === undefined) {
+      return Promise.reject(new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.'))
+    }
+    const value = record(payload)
+    if (Object.keys(value).length !== 1 || !Object.hasOwn(value, 'mode') || !isDataSavingMode(value.mode)) {
+      return Promise.reject(new ClientModeError('INVALID_MESSAGE', 'Data saving mode must be off, go, or pro.'))
+    }
+    const mode: DataSavingMode = value.mode
+    const run = this.dataSavingQueue.catch(() => undefined).then(async () => {
+      if (this.settings === undefined) {
+        throw new ClientModeError('SETTINGS_UNAVAILABLE', 'DSH user settings are unavailable in this profile.')
+      }
+      const current = editableConfig(resolveConfig(this.settings.get()))
+      const next = resolveConfig({ ...current, dataSavingMode: mode })
+      await this.settings.replace(editableConfig(next))
+      this.config = next
+      this.host?.setDataSavingMode?.(mode)
+      return this.settingsView()
+    })
+    this.dataSavingQueue = run.then(() => undefined, () => undefined)
+    return run
   }
 
   private async setDevelopment(payload: unknown): Promise<PluginSettingsView> {
@@ -1267,6 +1294,7 @@ function editableConfig(config: ResolvedConfig): Config {
     hostControl: config.hostControl ?? { enabled: true },
     loopback: config.loopback,
     forceRelay: config.forceRelay,
+    dataSavingMode: config.dataSavingMode ?? 'go',
     detachedApprovalGraceSec: config.detachedApprovalGraceSec,
     logLevel: config.logLevel,
     reconnect: config.reconnect.enabled

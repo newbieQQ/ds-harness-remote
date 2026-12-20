@@ -3,6 +3,16 @@ import { tmpFileRoot } from './tmp-file-root.js'
 import { WorkspaceDownloadPeer } from './workspace-download-peer.js'
 import { workspaceUploadMaxBytes } from './workspace-transfer-limits.js'
 import { compactHistory } from './compact-history.js'
+import {
+  applyDataSavingFollowFrame,
+  applyDataSavingHistory,
+  applyDataSavingProjections,
+  createDataSavingPolicy,
+  dataSavingRequestIsInitial,
+  isDataSavingMode,
+  type DataSavingMode,
+  type DataSavingPolicy,
+} from './data-saving.js'
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { lstat, realpath, stat } from 'node:fs/promises'
@@ -331,6 +341,9 @@ const COMPATIBLE_ENDPOINT_FALLBACKS: ReadonlyMap<string, string> = new Map([
 
 const MAX_READ_BYTES = 4 * 1024 * 1024
 
+const HISTORY_ENDPOINTS = new Set(['session/page', 'session/events', 'session/history', 'subagent/history'])
+const PROJECTION_TRIM_ENDPOINTS = new Set(['session/list', 'session/search'])
+
 /**
  * Host-owned reminder service (`ctx.schedule`). The official package exposes
  * create() only to in-process callers; this bridge is the single place an
@@ -438,11 +451,20 @@ export class HarnessRemoteBridge {
     private readonly turnDiff?: TurnDiffLifecycleObserver,
     private readonly workspaceReadTransport?: { mode?: () => string | undefined; member?: () => boolean },
     private readonly readArchivedSessionIds?: ReadArchivedSessionIds,
+    private readonly dataSavingPolicy: DataSavingPolicy = createDataSavingPolicy('off'),
   ) {
     this.terminalCarrier = usesDuplexTerminal(harnessVersion) ? new TerminalCarrierCompat(gateway) : undefined
   }
 
+  get dataSavingMode(): DataSavingMode { return this.dataSavingPolicy.mode }
+
+  set dataSavingMode(mode: DataSavingMode) {
+    if (isDataSavingMode(mode)) this.dataSavingPolicy.mode = mode
+  }
+
   async call(input: unknown, binaryWorkspaceRead = false): Promise<TypertRpcResult> {
+    const dataSavingMode = this.dataSavingPolicy.mode
+    const compactHistoryEnabled = this.compactHistoryEnabled
     let params = callSchema.parse(input) as HarnessRemoteCallParams
     if (params.archivedFilter !== undefined && params.endpoint !== 'session/list') {
       throw new RpcError('INVALID_MESSAGE', 'archivedFilter is only supported for session/list.')
@@ -680,9 +702,25 @@ export class HarnessRemoteBridge {
         }
       }
 
-      const wireResult = normalizeWorkspaceBinaryResult(params.endpoint,
-        this.compactHistoryEnabled && ['session/page', 'session/events', 'session/history', 'subagent/history'].includes(params.endpoint)
-          ? compactHistory(filteredResult) : filteredResult, binaryWorkspaceRead)
+      let finalResult = filteredResult
+      if (compactHistoryEnabled && HISTORY_ENDPOINTS.has(params.endpoint)) {
+        finalResult = compactHistory(finalResult)
+      }
+      if (dataSavingMode !== 'off' && finalResult.ok) {
+        if (HISTORY_ENDPOINTS.has(params.endpoint)) {
+          const value = applyDataSavingHistory(finalResult.value, dataSavingMode, {
+            initial: dataSavingRequestIsInitial(params.payload),
+          })
+          if (value !== finalResult.value) finalResult = { ...finalResult, value }
+        } else if (PROJECTION_TRIM_ENDPOINTS.has(params.endpoint)) {
+          const value = applyDataSavingProjections(finalResult.value, dataSavingMode)
+          if (value !== finalResult.value) finalResult = { ...finalResult, value }
+        } else if (params.endpoint === 'session/projections') {
+          const value = applyDataSavingProjections(finalResult.value, dataSavingMode, { direct: true })
+          if (value !== finalResult.value) finalResult = { ...finalResult, value }
+        }
+      }
+      const wireResult = normalizeWorkspaceBinaryResult(params.endpoint, finalResult, binaryWorkspaceRead)
       this.completeWorkspaceResponseGuard(params, wireResult)?.()
       return reservation === undefined ? wireResult : this.terminal.result(params.endpoint, params.payload, wireResult, reservation)
     } catch (error) {
@@ -889,6 +927,7 @@ export class HarnessRemoteBridge {
   }
 
   async openStream(input: unknown): Promise<{ opened: true; streamId: string }> {
+    const dataSavingMode = this.dataSavingPolicy.mode
     const params = streamOpenSchema.parse(input) as HarnessRemoteStreamOpenParams
     this.assertAllowed(params.endpoint)
     if (core03Calls.includes(params.endpoint) || MOVED_UNARY_ENDPOINTS.has(params.endpoint)) throw new RpcError('METHOD_NOT_ALLOWED', 'This endpoint is not a stream.')
@@ -954,6 +993,7 @@ export class HarnessRemoteBridge {
       params.transferFrames,
       params.endpoint === '$events',
       sessionId,
+      dataSavingMode,
     )
     return { opened: true, streamId: params.streamId }
   }
@@ -1124,6 +1164,7 @@ export class HarnessRemoteBridge {
     transferFrames = false,
     forwardedEvents = false,
     sessionId?: string,
+    dataSavingMode: DataSavingMode = 'off',
   ): Promise<void> {
     let reason: HarnessRemoteStreamClosedData['reason'] = 'completed'
     let failure: HarnessRemoteStreamClosedData['failure']
@@ -1184,10 +1225,19 @@ export class HarnessRemoteBridge {
             }
           }
         }
+        let frameValue: unknown = value
+        if (historyFollow && value !== undefined) {
+          if (this.compactHistoryEnabled && isCompactSnapshot(frameValue)) frameValue = compactHistory(frameValue)
+          if (dataSavingMode !== 'off') {
+            const saved = applyDataSavingFollowFrame(frameValue, dataSavingMode)
+            if (saved.drop) continue
+            frameValue = saved.value
+          }
+        }
         const frame: HarnessRemoteFrameData = {
           streamId,
           hasValue: true,
-          ...(value === undefined ? {} : { value: historyFollow && this.compactHistoryEnabled && isCompactSnapshot(value) ? compactHistory(value) : value }),
+          ...(frameValue === undefined ? {} : { value: frameValue }),
         }
         if (encodeMessage(createEvent('harness.remote.frame', frame)).byteLength > MAX_SECURE_MESSAGE_BYTES) {
           if (!transferFrames) throw new Error('Oversized Harness Remote frame')

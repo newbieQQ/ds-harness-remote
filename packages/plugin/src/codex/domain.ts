@@ -10,6 +10,7 @@ import { DetachedApprovalBudget } from '../detached-approval-budget.js'
 import type { TurnDiffLifecycleObserver } from '../workspace-turn-diff.js'
 import type { PeerConnectionContext } from '../connection-controller.js'
 import type { SafeLogger } from '../logging.js'
+import type { DataSavingPolicy } from '../data-saving.js'
 import { RpcError } from '../safe-error.js'
 import { readSessionUpstreamFailure } from '../session-upstream-failure.js'
 import {
@@ -101,6 +102,7 @@ export class CodexRemoteDomain {
     detachedApprovalBudget: DetachedApprovalBudget = new DetachedApprovalBudget(),
     private readonly turnDiff?: TurnDiffLifecycleObserver,
     private readonly probeCache?: BackendProbeCache,
+    private readonly dataSavingPolicy?: DataSavingPolicy,
   ) {
     const callUpstream = (method: string, params: unknown, timeoutMs?: number) => this.callUpstream(method, params, timeoutMs)
     this.workspaceAuthority = new CodexWorkspaceAuthorityService(callUpstream)
@@ -243,7 +245,7 @@ export class CodexRemoteDomain {
   }
 
   createPeer(context: PeerConnectionContext, publish: PublishCodexFrame): CodexPeerBridge | undefined {
-    const bridge = new CodexPeerBridge(this, context, publish, this.logger)
+    const bridge = new CodexPeerBridge(this, context, publish, this.logger, this.dataSavingPolicy)
     this.peers.set(context.connectionId, bridge)
     this.peerDeviceIds.set(context.connectionId, context.peerDeviceId)
     return bridge

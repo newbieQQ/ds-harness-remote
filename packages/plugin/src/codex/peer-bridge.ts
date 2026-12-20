@@ -1,5 +1,16 @@
 import { imageFrameParts } from '../image-frame.js'
 import { compactHistory } from '../compact-history.js'
+import {
+  applyDataSavingHistory,
+  applyDataSavingOutbound,
+  applyDataSavingProjections,
+  applyDataSavingReasoning,
+  createDataSavingPolicy,
+  dataSavingRequestIsInitial,
+  isDataSavingMode,
+  type DataSavingMode,
+  type DataSavingPolicy,
+} from '../data-saving.js'
 import { previewCall } from './history-preview.js'
 import type {
   CodexAppFrameData,
@@ -66,6 +77,7 @@ export class CodexPeerBridge {
     maxBytes: MAX_CODEX_APP_TRANSFER_BYTES,
     maxActiveTransfers: MAX_ACTIVE_TRANSFERS,
   })
+  private readonly dataSavingPolicy: DataSavingPolicy
   private closed = false
 
   constructor(
@@ -73,7 +85,16 @@ export class CodexPeerBridge {
     private readonly context: PeerConnectionContext,
     private readonly publish: PublishCodexFrame,
     private readonly logger?: SafeLogger,
-  ) {}
+    dataSavingPolicy?: DataSavingPolicy,
+  ) {
+    this.dataSavingPolicy = dataSavingPolicy ?? createDataSavingPolicy('off')
+  }
+
+  get dataSavingMode(): DataSavingMode { return this.dataSavingPolicy.mode }
+
+  set dataSavingMode(mode: DataSavingMode) {
+    if (isDataSavingMode(mode)) this.dataSavingPolicy.mode = mode
+  }
 
   async call(input: unknown): Promise<unknown> {
     return this.callDomain(input, true)
@@ -81,9 +102,21 @@ export class CodexPeerBridge {
 
   private async callDomain(input: unknown, logFailure: boolean): Promise<unknown> {
     this.requireOpen()
+    const dataSavingMode = this.dataSavingPolicy.mode
+    const compactHistoryEnabled = this.compactHistoryEnabled
+    const method = safeMethod(input)
     try {
-      const result = await previewCall(this, input, value => this.domain.call(this.context.connectionId, value))
-      return this.compactHistoryEnabled && safeMethod(input) === 'dsh/sessionHistory' ? compactHistory(result) : result
+      let result = await previewCall(this, input, value => this.domain.call(this.context.connectionId, value))
+      if (compactHistoryEnabled && method === 'dsh/sessionHistory') result = compactHistory(result)
+      if (dataSavingMode !== 'off') {
+        if (method === 'dsh/sessionHistory') {
+          result = applyDataSavingHistory(result, dataSavingMode, { initial: dataSavingRequestIsInitial(input) })
+          result = applyDataSavingProjections(result, dataSavingMode)
+        } else if (method === 'dsh/historyDetail') {
+          result = dataSavingMode === 'pro' ? applyDataSavingReasoning(result) : applyDataSavingOutbound(result)
+        }
+      }
+      return result
     } catch (error) {
       if (logFailure) {
         this.logger?.warn('Codex call failed', {

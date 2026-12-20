@@ -29,6 +29,7 @@ export interface Config {
   hostControl?: { enabled?: boolean }
   loopback?: { ports?: number[] }
   forceRelay?: boolean
+  dataSavingMode?: 'off' | 'go' | 'pro'
   /**
    * Seconds to hold pending CodeX/ACP approvals after the initiating client disconnects
    * before automatically declining them. 0 disables detached approval hold; clamped to 0..600.
@@ -99,6 +100,7 @@ export interface ResolvedConfig {
   httpServerAllowlist: string[]
   deviceName: string
   forceRelay: boolean
+  dataSavingMode?: 'off' | 'go' | 'pro'
   detachedApprovalGraceSec?: number
   rotatePinnedPeerKey: boolean
   logLevel: 'debug' | 'info' | 'warn' | 'error'
@@ -149,6 +151,7 @@ export const entryConfigSchema: s<Config> = s.object({
   hostControl: s.object({ enabled: s.boolean() }),
   loopback: s.object({ ports: s.array(s.number()) }),
   forceRelay: s.boolean(),
+  dataSavingMode: s.union(['off', 'go', 'pro'] as const),
   detachedApprovalGraceSec: s.number(),
   rotatePinnedPeerKey: s.boolean(),
   logLevel: s.union(['debug', 'info', 'warn', 'error'] as const),
@@ -211,6 +214,7 @@ const configSchema = z.object({
   hostControl: z.object({ enabled: z.boolean().optional() }).strict().optional(),
   loopback: z.object({ ports: z.array(z.number().int().min(1024).max(65535)).max(16).optional() }).strict().optional(),
   forceRelay: z.boolean().optional(),
+  dataSavingMode: z.enum(['off', 'go', 'pro']).optional(),
   detachedApprovalGraceSec: z.number().finite().optional(),
   rotatePinnedPeerKey: z.boolean().optional(),
   logLevel: z.enum(['debug', 'info', 'warn', 'error']).optional(),
@@ -264,6 +268,7 @@ export function resolveConfig(input: ConfigInput = {}, env: NodeJS.ProcessEnv = 
     notifications: { enabled: parsed.notifications?.enabled ?? true },
     loopback: { ports: [...new Set(parsed.loopback?.ports ?? [])] },
     forceRelay: parsed.forceRelay ?? false,
+    dataSavingMode: parsed.dataSavingMode ?? 'go',
     detachedApprovalGraceSec: clampDetachedApprovalGraceSec(parsed.detachedApprovalGraceSec),
     rotatePinnedPeerKey: parsed.rotatePinnedPeerKey ?? false,
     logLevel: parsed.logLevel ?? 'info',
