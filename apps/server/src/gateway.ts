@@ -421,11 +421,26 @@ export class Gateway {
   }
 
   /**
+   * Drop only the logical links between one device pair (e.g. after revoking a
+   * single device membership). Both Control sockets stay open and links with
+   * any other peer remain untouched; dropped links are tombstoned so late
+   * frames on those connectionIds are silently discarded.
+   */
+  disconnectPair(deviceA: string, deviceB: string, code = 'MEMBERSHIP_REQUIRED'): void {
+    for (const link of [...this.links.values()]) {
+      if ((link.host === deviceA && link.client === deviceB) || (link.host === deviceB && link.client === deviceA)) {
+        this.drop(link, code)
+      }
+    }
+  }
+
+  /**
    * Authorize a REST `/api/v1/turn/credentials` request. Only the two live
    * devices of an active logical connection may obtain credentials: either
    * while the connection is being established (`accepted`/`handshake`) or
    * during an authenticated in-band transport upgrade (`ready`) when the link
-   * negotiated at least one WebRTC transport (`lan`/`p2p`/`turn`).
+   * negotiated at least one WebRTC transport (`lan`/`p2p`/`turn`). The pair
+   * must also still hold an active membership relation in the Store.
    */
   authorizeIce(deviceId: string, connectionId: string): boolean {
     const link = this.links.get(connectionId)
@@ -435,6 +450,7 @@ export class Gateway {
     if (link.stage === 'ready' && !link.preferredTransports.some(transport => transport !== 'relay')) {
       return false
     }
+    if (!this.store.hasActiveRelation(link.host, link.client)) return false
     return this.isPeerActive(link.hostPeer) && this.isPeerActive(link.clientPeer)
   }
   attentionDigest(deviceId: string): AttentionDigest | undefined {
@@ -689,6 +705,13 @@ export class Gateway {
       const host = this.peers.get(request.hostDeviceId)
       if (!host || host.role !== 'host') { this.send(peer, createControlFrame('error', { code: 'HOST_OFFLINE', message: 'Host is offline.', retryable: true })); return }
       this.store.get(host.id)
+      // Pairing-restricted devices may only connect to explicitly authorized
+      // peers; standard single-account devices keep automatic authorization
+      // unless that specific relation was revoked.
+      if (!this.store.hasActiveRelation(peer.id, host.id)) {
+        this.send(peer, createControlFrame('error', { code: 'MEMBERSHIP_REQUIRED', message: 'MEMBERSHIP_REQUIRED', retryable: false }))
+        return
+      }
       if (!request.preferredTransports.includes('relay') || !peer.capabilities.includes('transport.relay') || !host.capabilities.includes('transport.relay')) throw new ApiError('CAPABILITY_NOT_SUPPORTED')
       // The link coordinates only transports both peers actually advertised;
       // the Host receives the same intersection so it never sees a transport

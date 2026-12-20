@@ -43,6 +43,7 @@ const app = createRemoteServer({
   password: process.env.DSH_SERVER_PASSWORD ?? '',
   publicUrl,
   dataFile: resolve(process.env.DSH_SERVER_DATA_FILE ?? 'data/state.json'),
+  ...(process.env.DSH_SERVER_PAIRING_SECRET ? { pairingSecret: process.env.DSH_SERVER_PAIRING_SECRET } : {}),
   trustedProxyIps: (process.env.DSH_SERVER_TRUSTED_PROXY_IPS ?? '').split(',').map(value => value.trim()).filter(Boolean),
   helloTimeoutMs,
   webrtcFallbackTimeoutMs: parseWebrtcFallbackTimeoutMs(process.env.DSH_SERVER_WEBRTC_FALLBACK_TIMEOUT_MS),
