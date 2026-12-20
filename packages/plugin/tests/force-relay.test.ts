@@ -821,4 +821,98 @@ describe('HostServerConnection forceRelay dynamic behavior', () => {
       await server.stop()
     }
   })
+
+  it('keeps sending signal.answer when transport state leaves negotiating before the async answer resolves, while forceRelay still blocks offers', async () => {
+    const cfg = resolveConfig({ serverUrl: 'https://dsh.r2049.cn', forceRelay: false, reconnect: false })
+    const { identity, peer } = peerFixture(75)
+    const socket = new FakeWebSocket()
+    socket.open()
+    let resolveAnswer!: (value: { type: 'answer'; sdp: string }) => void
+    const pc = fakePeerConnection({
+      createAnswer: vi.fn(() => new Promise(resolve => { resolveAnswer = resolve as (value: { type: 'answer'; sdp: string }) => void })),
+    })
+    const server = new HostServerConnection(
+      cfg,
+      identity,
+      { trustedPeer: () => peer } as unknown as IdentityStore,
+      { baseUrl: 'https://dsh.r2049.cn', turnCredentials: vi.fn(async () => []) } as unknown as HostServerApi,
+      { close: async () => undefined } as unknown as ConnectionController,
+      logger(),
+      () => socket as never,
+      async () => ({ create: () => pc }) as unknown as RtcPeerConnectionFactory,
+    )
+    const internals = server as unknown as {
+      stopped: boolean
+      socket: FakeWebSocket
+      negotiatedCapabilities: string[]
+      tunnels: Map<string, {
+        connectionId: string
+        membershipId: string
+        peer: TrustedPeer
+        preferredTransports: string[]
+        transport: string
+        noise: { destroy: () => void }
+        rtc?: unknown
+        channel?: unknown
+      }>
+      handleSignalOffer(payload: unknown): Promise<void>
+    }
+    const tunnel = {
+      connectionId: 'connection-transport-switch',
+      membershipId: 'member',
+      peer,
+      preferredTransports: ['p2p', 'lan', 'relay'],
+      transport: 'negotiating',
+      noise: { destroy: vi.fn() },
+      rtc: undefined as unknown,
+    }
+    try {
+      internals.stopped = false
+      internals.socket = socket
+      internals.negotiatedCapabilities = ['transport.lan', 'transport.p2p', 'transport.relay', 'transport.relay.attach']
+      internals.tunnels.set(tunnel.connectionId, tunnel)
+      const pending = internals.handleSignalOffer({
+        connectionId: tunnel.connectionId,
+        targetDeviceId: identity.deviceId,
+        sdp: 'offer',
+      })
+      await vi.waitFor(() => expect(pc.createAnswer).toHaveBeenCalledTimes(1))
+      // FakeNativePeerConnection / transport-switch can transition to P2P from
+      // setLocalDescription before the asynchronous answer callback runs.
+      tunnel.transport = 'p2p'
+      resolveAnswer({ type: 'answer', sdp: 'answer' })
+      await pending
+      await vi.waitFor(() => expect(socket.sent.map(frame => JSON.parse(frame))).toContainEqual(expect.objectContaining({
+        type: 'signal.answer',
+        payload: expect.objectContaining({ connectionId: 'connection-transport-switch' }),
+      })))
+      expect(tunnel.rtc).toBeDefined()
+      expect(pc.close).not.toHaveBeenCalled()
+
+      cfg.forceRelay = true
+      const blocked = {
+        connectionId: 'connection-transport-switch-blocked',
+        membershipId: 'member',
+        peer,
+        preferredTransports: ['p2p', 'relay'],
+        transport: 'negotiating',
+        noise: { destroy: vi.fn() },
+        rtc: undefined as unknown,
+      }
+      internals.tunnels.set(blocked.connectionId, blocked)
+      await internals.handleSignalOffer({
+        connectionId: blocked.connectionId,
+        targetDeviceId: identity.deviceId,
+        sdp: 'offer',
+      })
+      expect(blocked.rtc).toBeUndefined()
+      expect(socket.sent.map(frame => JSON.parse(frame)).some(frame =>
+        frame.type === 'signal.answer' && frame.payload?.connectionId === blocked.connectionId)).toBe(false)
+    } finally {
+      internals.stopped = true
+      const active = tunnel.rtc as { close?: () => Promise<void> } | undefined
+      internals.tunnels.clear()
+      await active?.close?.().catch(() => undefined)
+    }
+  })
 })

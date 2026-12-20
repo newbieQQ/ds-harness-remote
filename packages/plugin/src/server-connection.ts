@@ -1176,7 +1176,10 @@ export class HostServerConnection {
     }
     const rtcReady = (): boolean => activeRtc !== undefined
       && tunnel.rtc === activeRtc
-      && offerContextValid()
+      && !this.stopped
+      && !this.config.forceRelay
+      && offerGeneration === this.connectionGeneration
+      && this.tunnels.get(tunnel.connectionId) === tunnel
     const candidateRtc = new RtcDataChannelTransport({
       role: 'responder',
       factory: this.rtcFactory,

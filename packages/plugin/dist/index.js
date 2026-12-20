@@ -133288,7 +133288,7 @@ var HostServerConnection = class {
       activeRtc = void 0;
       void current.close().catch(() => void 0);
     };
-    const rtcReady = () => activeRtc !== void 0 && tunnel.rtc === activeRtc && offerContextValid();
+    const rtcReady = () => activeRtc !== void 0 && tunnel.rtc === activeRtc && !this.stopped && !this.config.forceRelay && offerGeneration === this.connectionGeneration && this.tunnels.get(tunnel.connectionId) === tunnel;
     const candidateRtc = new DshRtcDataChannelTransport({
       role: "responder",
       factory: this.rtcFactory,
