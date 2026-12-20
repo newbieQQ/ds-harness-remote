@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
@@ -53,6 +53,8 @@ export interface Config {
   password: string
   dataFile: string
   publicUrl: string
+  /** Optional static asset root; defaults to the built `dist/public` directory. */
+  publicDir?: string
   pairingSecret?: string
   trustedProxyIps?: readonly string[]
   helloTimeoutMs?: number
@@ -152,13 +154,14 @@ function assetContentType(name: string): string {
   if (lower.endsWith('.txt')) return 'text/plain; charset=utf-8'
   return 'text/html; charset=utf-8'
 }
-function readAssets(): Map<string, CachedAsset> {
-  if (!existsSync(publicDir)) return new Map()
+function readAssets(root: string): Map<string, CachedAsset> {
+  if (!existsSync(root)) return new Map()
+  const base = resolve(root)
   const assets = new Map<string, CachedAsset>()
-  for (const entry of readdirSync(publicDir, { recursive: true, withFileTypes: true })) {
+  for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue
     const file = join(entry.parentPath, entry.name)
-    const path = file.slice(publicDir.length).replaceAll('\\', '/')
+    const path = relative(base, file).replaceAll('\\', '/')
     const raw = readFileSync(file)
     const digest = createHash('sha256').update(raw).digest('hex').slice(0, 16)
     const lower = entry.name.toLowerCase()
@@ -408,7 +411,7 @@ export function createRemoteServer(config: Config) {
   const store = new Store(config.dataFile, config.account.trim(), config.password, {
     ...(config.pairingSecret ? { pairingSecret: config.pairingSecret } : {}),
   })
-  const assets = readAssets()
+  const assets = readAssets(config.publicDir ?? publicDir)
   const sessions = new Map<string, number>()
   const limits = new Map<string, { count: number; until: number }>()
   function rate(key: string, max: number) {

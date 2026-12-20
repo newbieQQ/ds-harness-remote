@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +10,8 @@ import { createRemoteServer } from '../src/server.js'
 
 const account = 'owner@example.com'
 const pass = 'test-password-12345'
-const distPublic = fileURLToPath(new URL('../dist/public/', import.meta.url))
+const sourcePublicDir = fileURLToPath(new URL('../web/public/', import.meta.url))
+const realPublicAssets = ['favicon.png', 'apple-touch-icon.png', 'icon.png', 'brand-whale.webp', 'landing-atmosphere.webp'] as const
 
 interface RawResponse {
   status: number
@@ -19,16 +20,69 @@ interface RawResponse {
 }
 
 let dir: string
+let publicDir: string
 let app: ReturnType<typeof createRemoteServer>
 let port: number
 
+function buildIndexHtml(): string {
+  const slots = Array.from({ length: 32 }, (_, index) =>
+    `        <li data-slot="${index}"><span>Remote device slot ${index} placeholder content</span></li>`,
+  )
+  return `<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DSH Remote</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/assets/index-test.css" />
+  </head>
+  <body>
+    <div id="root">
+      <main>
+        <h1>DSH Remote</h1>
+        <ul>
+${slots.join('\n')}
+        </ul>
+      </main>
+    </div>
+    <script type="module" src="/assets/index-test.js"></script>
+  </body>
+</html>
+`
+}
+
+function buildMainJs(): string {
+  const rows = Array.from({ length: 160 }, (_, index) =>
+    `export const entry${index} = { id: ${index}, label: 'remote-device-entry-${index}', retry: ${index % 7}, note: 'self-contained static asset bundle used by the web performance test' };`,
+  )
+  return `${rows.join('\n')}\n`
+}
+
+function buildMainCss(): string {
+  const rules = Array.from({ length: 96 }, (_, index) =>
+    `.entry-${index} { display: flex; align-items: center; gap: ${index % 12}px; padding: ${index % 16}px; color: #1f2937; background-color: #ffffff; }`,
+  )
+  return `${rules.join('\n')}\n`
+}
+
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'dsh-web-perf-'))
+  publicDir = join(dir, 'public')
+  mkdirSync(join(publicDir, 'assets'), { recursive: true })
+  writeFileSync(join(publicDir, 'index.html'), buildIndexHtml())
+  writeFileSync(join(publicDir, 'assets', 'index-test.js'), buildMainJs())
+  writeFileSync(join(publicDir, 'assets', 'index-test.css'), buildMainCss())
+  for (const name of realPublicAssets) {
+    copyFileSync(join(sourcePublicDir, name), join(publicDir, name))
+  }
   app = createRemoteServer({
     account,
     password: pass,
     dataFile: join(dir, 'state.json'),
     publicUrl: 'http://localhost:8080',
+    publicDir,
   })
   app.server.listen(0, '127.0.0.1')
   await once(app.server, 'listening')
@@ -68,17 +122,17 @@ function headerValue(headers: IncomingHttpHeaders, name: string): string | undef
 }
 
 function indexHtml(): Buffer {
-  return readFileSync(join(distPublic, 'index.html'))
+  return readFileSync(join(publicDir, 'index.html'))
 }
 
 function mainJsPath(): string {
   const match = /src="(\/assets\/[^"]+\.js)"/u.exec(indexHtml().toString('utf8'))
-  if (!match) throw new Error('missing built main JS asset in dist/public/index.html')
+  if (!match) throw new Error('missing main JS asset in test index.html')
   return match[1]!
 }
 
 function assetBytes(path: string): Buffer {
-  return readFileSync(join(distPublic, path.slice(1)))
+  return readFileSync(join(publicDir, path.slice(1)))
 }
 
 describe('web static asset performance and cache boundaries', () => {
@@ -136,7 +190,7 @@ describe('web static asset performance and cache boundaries', () => {
     expect(headerValue(index.headers, 'cache-control')).toBe('no-cache')
     expect(index.body.equals(indexHtml())).toBe(true)
 
-    const iconSize = statSync(join(distPublic, 'icon.png')).size
+    const iconSize = statSync(join(publicDir, 'icon.png')).size
     for (const [path, limit] of [['/favicon.png', 16 * 1024], ['/apple-touch-icon.png', 32 * 1024]] as const) {
       const icon = await rawRequest(path, { headers: { 'Accept-Encoding': 'br, gzip' } })
       expect(icon.status).toBe(200)
